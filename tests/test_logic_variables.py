@@ -211,5 +211,5 @@ class TestUnusedVariables:
 
 
 def test_memory_query_prompt_survives_a_round_trip():
-    data = NodeData.model_validate({"type": "llm", "memory": {"query_prompt_template": "{{#sys.query#}}"}})
-    assert data.model_dump()["memory"]["query_prompt_template"] == "{{#sys.query#}}"
+    node_data = NodeData.model_validate({"type": "llm", "memory": {"query_prompt_template": "{{#sys.query#}}"}})
+    assert node_data.model_dump()["memory"]["query_prompt_template"] == "{{#sys.query#}}"

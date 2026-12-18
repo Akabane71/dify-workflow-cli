@@ -33,14 +33,14 @@ def _read_output(source: dict[str, Any], output_name: str) -> DifyDSL:
     return build_dsl([start(), source, end([source_id, output_name])], [f"start > {source_id}", f"{source_id} > end"])
 
 
-def _llm(**data: Any) -> dict[str, Any]:
+def _llm(**node_fields: Any) -> dict[str, Any]:
     return node("llm", "llm", **{
-        "model": CHAT_MODEL, "context": NO_CONTEXT, "prompt_template": [{"role": "user", "text": "hi"}], **data,
+        "model": CHAT_MODEL, "context": NO_CONTEXT, "prompt_template": [{"role": "user", "text": "hi"}], **node_fields,
     })
 
 
-def _tool(**data: Any) -> dict[str, Any]:
-    return node("tool", "tool", provider_id="time", provider_type="builtin", tool_name="now", **data)
+def _tool(**node_fields: Any) -> dict[str, Any]:
+    return node("tool", "tool", provider_id="time", provider_type="builtin", tool_name="now", **node_fields)
 
 
 # ── Tool settings ───────────────────────────────────────────────────────
@@ -111,10 +111,10 @@ def test_custom_tool_output_is_only_a_warning():
 
 # ── Variable assigner v1 ────────────────────────────────────────────────
 
-def _v1_assigner(**data: Any) -> DifyDSL:
+def _v1_assigner(**node_fields: Any) -> DifyDSL:
     fields = {
         "assigned_variable_selector": ["conversation", "topic"],
-        "input_variable_selector": ["start", "query"], "write_mode": "over-write", **data,
+        "input_variable_selector": ["start", "query"], "write_mode": "over-write", **node_fields,
     }
     return build_dsl(
         [start(), node("assign", "assigner", **fields), template("after", ["start", "query"])],
@@ -122,22 +122,22 @@ def _v1_assigner(**data: Any) -> DifyDSL:
     )
 
 
-@pytest.mark.parametrize("data", [
+@pytest.mark.parametrize("node_fields", [
     {}, {"version": "1"}, {"write_mode": "clear", "input_variable_selector": None},
 ])
-def test_v1_assigner_needs_no_items(data):
-    assert not _messages(_v1_assigner(**data), "assign")
+def test_v1_assigner_needs_no_items(node_fields):
+    assert not _messages(_v1_assigner(**node_fields), "assign")
 
 
-@pytest.mark.parametrize(("data", "message"), [
+@pytest.mark.parametrize(("node_fields", "message"), [
     ({"assigned_variable_selector": []}, "assigned_variable_selector required"),
     ({"input_variable_selector": None}, "input_variable_selector required"),
     ({"input_variable_selector": ["ghost", "text"]}, "non-existent node 'ghost'"),
     ({"version": "2"}, "items required"),
     ({"version": "2", "items": []}, "items required"),
 ])
-def test_incomplete_assigner_is_still_reported(data, message):
-    assert any(message in m for m in _messages(_v1_assigner(**data), "assign"))
+def test_incomplete_assigner_is_still_reported(node_fields, message):
+    assert any(message in m for m in _messages(_v1_assigner(**node_fields), "assign"))
 
 
 # ── LLM prompt and memory ───────────────────────────────────────────────
@@ -145,23 +145,23 @@ def test_incomplete_assigner_is_still_reported(data, message):
 MEMORY = {"window": {"enabled": False, "size": 50}, "query_prompt_template": "{{#sys.query#}}"}
 
 
-@pytest.mark.parametrize("data", [
+@pytest.mark.parametrize("node_fields", [
     {"prompt_template": EMPTY_PROMPT, "memory": MEMORY},
     {"prompt_template": [{"role": "user", "text": "", "edition_type": "jinja2", "jinja2_text": "hi"}]},
     {"prompt_template": {"text": "Say hi"}, "model": {**CHAT_MODEL, "mode": "completion"}},
 ])
-def test_llm_prompt_is_optional_with_memory_and_may_use_any_format(data):
-    dsl = _read_output(_llm(**data), "text")
+def test_llm_prompt_is_optional_with_memory_and_may_use_any_format(node_fields):
+    dsl = _read_output(_llm(**node_fields), "text")
     assert not [m for m in _messages(dsl, "llm") + _messages(dsl, "llm", "warning") if "prompt" in m]
 
 
-@pytest.mark.parametrize("data", [
+@pytest.mark.parametrize("node_fields", [
     {"prompt_template": EMPTY_PROMPT},
     {"prompt_template": EMPTY_PROMPT, "memory": {"enabled": False}},
     {"prompt_template": {"text": ""}, "model": {**CHAT_MODEL, "mode": "completion"}},
 ])
-def test_empty_llm_prompt_is_still_reported(data):
-    assert "LLM node: prompt required" in _messages(_read_output(_llm(**data), "text"), "llm")
+def test_empty_llm_prompt_is_still_reported(node_fields):
+    assert "LLM node: prompt required" in _messages(_read_output(_llm(**node_fields), "text"), "llm")
 
 
 @pytest.mark.parametrize(("memory", "is_reported"), [(MEMORY, False), (None, True), ({"enabled": False}, True)])

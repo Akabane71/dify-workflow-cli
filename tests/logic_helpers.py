@@ -10,21 +10,21 @@ from dify_workflow.models import DifyDSL
 START_INPUTS = [{"variable": "query", "type": "paragraph"}, {"variable": "amount", "type": "number"}]
 
 
-def node(node_id: str, node_type: str, parent: str | None = None, **data: Any) -> dict[str, Any]:
-    result: dict[str, Any] = {"id": node_id, "data": {"type": node_type, "title": node_id, **data}}
+def node(node_id: str, node_type: str, parent: str | None = None, **node_fields: Any) -> dict[str, Any]:
+    result: dict[str, Any] = {"id": node_id, "data": {"type": node_type, "title": node_id, **node_fields}}
     if parent:
         result["parentId"] = parent
     return result
 
 
-def start(**data: Any) -> dict[str, Any]:
-    return node("start", "start", **{"variables": START_INPUTS, **data})
+def start(**node_fields: Any) -> dict[str, Any]:
+    return node("start", "start", **{"variables": START_INPUTS, **node_fields})
 
 
-def template(node_id: str, *selectors: list[str], parent: str | None = None, **data: Any) -> dict[str, Any]:
+def template(node_id: str, *selectors: list[str], parent: str | None = None, **node_fields: Any) -> dict[str, Any]:
     """A template node (one string output: ``output``) that reads the given variables."""
     variables = [{"variable": f"v{i}", "value_selector": s} for i, s in enumerate(selectors)]
-    return node(node_id, "template-transform", parent, template="text", variables=variables, **data)
+    return node(node_id, "template-transform", parent, template="text", variables=variables, **node_fields)
 
 
 def condition(selector: list[str], operator: str = "is", value: str = "x") -> dict[str, Any]:
@@ -44,12 +44,12 @@ def end(*selectors: list[str]) -> dict[str, Any]:
     return node("end", "end", outputs=outputs)
 
 
-def loop(*break_selectors: list[str], **data: Any) -> list[dict[str, Any]]:
+def loop(*break_selectors: list[str], **node_fields: Any) -> list[dict[str, Any]]:
     """A loop node with the string variable ``state``, plus its start node."""
     return [
         node("loop", "loop", loop_count=3, start_node_id="loopstart", loop_variables=[
             {"label": "state", "var_type": "string", "value_type": "constant", "value": ""},
-        ], break_conditions=[condition(s, "is", "done") for s in break_selectors], **data),
+        ], break_conditions=[condition(s, "is", "done") for s in break_selectors], **node_fields),
         node("loopstart", "loop-start", "loop"),
     ]
 

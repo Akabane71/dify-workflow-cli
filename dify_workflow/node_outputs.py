@@ -96,7 +96,7 @@ def _llm_outputs(node: Node) -> dict[str, str]:
 
 
 def _code_outputs(node: Node) -> dict[str, str]:
-    outputs = _get_field(node, "outputs")
+    outputs = _get_field(node, "outputs")  # the editor stores them as an extra field
     if not isinstance(outputs, dict):
         return {}
     return {

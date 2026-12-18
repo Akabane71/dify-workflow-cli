@@ -6,8 +6,12 @@ from typing import Any
 
 from ..models import Node, NodeType
 from ..node_data_validator import NodeDataError, _get_field
+from .variable_references import template_references
 from .variable_writes import Selector, written_variables
 from .workflow_graph import WorkflowGraph
+
+# These operators ignore the comparison value
+_VALUELESS_OPERATORS = frozenset({"empty", "not empty", "null", "not null", "exists", "not exists"})
 
 
 def check_loop_conditions(graph: WorkflowGraph) -> list[NodeDataError]:
@@ -18,7 +22,7 @@ def check_loop_conditions(graph: WorkflowGraph) -> list[NodeDataError]:
 
 
 def _check_loop(graph: WorkflowGraph, loop: Node) -> list[NodeDataError]:
-    selectors = _break_selectors(_get_field(loop, "break_conditions", []))
+    compared = _compared_variables(_get_field(loop, "break_conditions", []))
     inner_nodes = graph.descendants(loop.id)
     inner_ids = {node.id for node in inner_nodes}
     written: set[Selector] = set()
@@ -29,32 +33,40 @@ def _check_loop(graph: WorkflowGraph, loop: Node) -> list[NodeDataError]:
         written.update(targets)
 
     fixed = {
-        index: selector for index, selector in selectors.items()
-        if selector[0] not in inner_ids and selector[:2] not in written
+        index: selectors for index, selectors in compared.items()
+        if not any(selector[0] in inner_ids or selector[:2] in written for selector in selectors)
     }
     # If nothing can ever change, the loop stops at once or always runs to loop_count
     has_other_exit = any(node.data.type == NodeType.LOOP_END for node in inner_nodes)
-    level = "error" if len(fixed) == len(selectors) and not has_other_exit else "warning"
+    level = "error" if len(fixed) == len(compared) and not has_other_exit else "warning"
     return [
         NodeDataError(
             level,
-            f"Break condition depends on '{'.'.join(selector)}', but no node inside the loop updates it, so "
-            f"the result never changes between rounds. {_fix_hint(loop, selector)}",
+            f"Break condition depends on {_names(selectors)}, but no node inside the loop updates it, so "
+            f"the result never changes between rounds. {_fix_hint(loop, selectors[0])}",
             loop.id, f"break_conditions[{index}].variable_selector",
         )
-        for index, selector in fixed.items()
+        for index, selectors in fixed.items()
     ]
 
 
-def _break_selectors(conditions: Any) -> dict[int, Selector]:
-    if not isinstance(conditions, list):
-        return {}
-    return {
-        index: tuple(str(part) for part in condition["variable_selector"])
-        for index, condition in enumerate(conditions)
-        if isinstance(condition, dict)
-        and isinstance(condition.get("variable_selector"), list) and len(condition["variable_selector"]) >= 2
-    }
+def _compared_variables(conditions: Any) -> dict[int, list[Selector]]:
+    """Return the variables on both sides of each complete condition, the left one first."""
+    compared: dict[int, list[Selector]] = {}
+    for index, condition in enumerate(conditions if isinstance(conditions, list) else []):
+        selector = condition.get("variable_selector") if isinstance(condition, dict) else None
+        if not isinstance(selector, list) or len(selector) < 2:
+            continue  # incomplete, reported by the checklist
+        compared[index] = [tuple(str(part) for part in selector)]
+        value = condition.get("value")
+        # Dify fills in {{#node.variable#}} in the comparison value every round
+        if isinstance(value, str) and str(condition.get("comparison_operator")) not in _VALUELESS_OPERATORS:
+            compared[index].extend(reference.selector for reference in template_references(value, "value"))
+    return compared
+
+
+def _names(selectors: list[Selector]) -> str:
+    return " and ".join(f"'{'.'.join(selector)}'" for selector in selectors)
 
 
 def _fix_hint(loop: Node, selector: Selector) -> str:
