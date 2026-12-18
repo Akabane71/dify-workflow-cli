@@ -6,6 +6,8 @@ from ..models import AppMode, DifyDSL, NodeType
 from ..node_data_validator import validate_node_data
 from ..frontend_validator import validate_frontend_compat
 from ..checklist_validator import validate_checklist
+from ..container_validator import validate_containers
+from ..containers import CONTAINER_START_TYPES
 
 TRIGGER_NODE_TYPES = frozenset({
     NodeType.TRIGGER_WEBHOOK,
@@ -61,6 +63,8 @@ def validate_workflow_mode(dsl: DifyDSL, result) -> None:
     _validate_nodes(dsl, result)
     # Edge validation
     _validate_edges(dsl, result)
+    # Loop / iteration containers
+    _validate_containers(dsl, result)
     # Connectivity
     _validate_connectivity(dsl, result)
     # Pre-publish checklist (variable references, node config completeness)
@@ -72,7 +76,7 @@ def _validate_nodes(dsl: DifyDSL, result) -> None:
         nd = node.data
         nid = node.id
 
-        if not nd.title:
+        if not nd.title and nd.type not in CONTAINER_START_TYPES:
             result.add_warning("Node has no title", node_id=nid)
 
         # Per-node-type data validation (mirrors Dify's official schemas)
@@ -112,6 +116,12 @@ def _validate_edges(dsl: DifyDSL, result) -> None:
     # nodes (getCycleEdges in workflow-init.ts), which causes nodes to appear
     # disconnected after import.  Detect and report cycles as errors.
     _detect_cycles(dsl, result)
+
+
+def _validate_containers(dsl: DifyDSL, result) -> None:
+    for err in validate_containers(dsl):
+        add_message = result.add_error if err.level == "error" else result.add_warning
+        add_message(err.message, node_id=err.node_id, field_name=err.field)
 
 
 def _detect_cycles(dsl: DifyDSL, result) -> None:

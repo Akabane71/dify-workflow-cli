@@ -381,7 +381,6 @@ from .node_validators_core import (  # noqa: E402
     _validate_template_transform,
     _validate_tool,
     _validate_variable_aggregator,
-    _validate_variable_assigner,
 )
 from .node_validators_extra import (  # noqa: E402
     _validate_agent,
@@ -391,6 +390,7 @@ from .node_validators_extra import (  # noqa: E402
     _validate_trigger_plugin,
     _validate_trigger_schedule,
     _validate_trigger_webhook,
+    _validate_variable_assigner,
 )
 
 # Dispatch table

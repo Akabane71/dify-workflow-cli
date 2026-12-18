@@ -498,8 +498,7 @@ class TestConnectivityRules:
 
         for n in dsl.workflow.graph.nodes:
             if n.id == "child1":
-                n.__pydantic_extra__ = n.__pydantic_extra__ or {}
-                n.__pydantic_extra__["parentId"] = "it1"
+                n.parentId = "it1"
                 break
 
         errors = validate_checklist(dsl)

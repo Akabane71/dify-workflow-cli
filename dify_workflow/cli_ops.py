@@ -306,6 +306,10 @@ def diff(file1: str, file2: str, json_output: bool):
 def layout(file: str, output: str | None, strategy: str, json_output: bool):
     """Auto-layout workflow nodes with smart positioning.
 
+    Loop/iteration children are arranged inside their container, and missing
+    container metadata (start node, edge zIndex) is repaired. With -j, child
+    positions are relative to their container.
+
     \b
     STRATEGIES:
       tree         — branch-grouped tree layout, left-to-right (default)

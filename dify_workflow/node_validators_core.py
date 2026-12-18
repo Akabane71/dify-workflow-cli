@@ -2,7 +2,7 @@
 
 Covers: code, template_transform, http_request, tool, knowledge_retrieval,
 question_classifier, parameter_extractor, variable_aggregator,
-variable_assigner, iteration, loop, document_extractor, list_operator.
+iteration, loop, document_extractor, list_operator.
 """
 
 from __future__ import annotations
@@ -367,19 +367,6 @@ def _validate_variable_aggregator(node: Node) -> list[NodeDataError]:
     errors: list[NodeDataError] = []
     if not _get_field(node, "output_type"):
         errors.append(NodeDataError("warning", "Variable Aggregator missing 'output_type'", node.id, "output_type"))
-    return errors
-
-
-def _validate_variable_assigner(node: Node) -> list[NodeDataError]:
-    errors: list[NodeDataError] = []
-    version = _get_field(node, "version", "1")
-    if version == "1":
-        for field in ("assigned_variable_selector", "write_mode", "input_variable_selector"):
-            if not _get_field(node, field):
-                errors.append(NodeDataError("warning", f"Variable Assigner v1 missing '{field}'", node.id, field))
-        write_mode = _get_field(node, "write_mode")
-        if write_mode and write_mode not in ("over-write", "append", "clear"):
-            errors.append(NodeDataError("error", f"Variable Assigner invalid write_mode: {write_mode!r}", node.id, "write_mode"))
     return errors
 
 

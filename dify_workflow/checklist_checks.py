@@ -301,11 +301,21 @@ def _check_document_extractor(node: Node) -> list[ChecklistError]:
     return []
 
 
+_VALUELESS_ASSIGNER_OPS = frozenset({"clear", "remove-first", "remove-last"})
+
+
 def _check_variable_assigner(node: Node) -> list[ChecklistError]:
     items = _get(node, "items", [])
     if not items:
         return [ChecklistError("error", "Variable Assigner: items required", node.id, node.data.title, "items")]
-    return []
+
+    errors = []
+    for i, item in enumerate(items):
+        if not isinstance(item, dict) or item.get("operation") in _VALUELESS_ASSIGNER_OPS:
+            continue
+        if item.get("value") in (None, "", []):
+            errors.append(ChecklistError("error", f"Variable Assigner: items[{i}] value required", node.id, node.data.title, f"items[{i}].value"))
+    return errors
 
 
 def _check_list_operator(node: Node) -> list[ChecklistError]:

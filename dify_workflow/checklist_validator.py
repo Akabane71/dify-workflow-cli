@@ -197,6 +197,13 @@ def _extract_used_vars(node: Node) -> list[list[str]]:
             for v in variables:
                 if isinstance(v, list) and v:
                     refs.append(v)
+        for item in _get(node, "items", []) or []:
+            if not isinstance(item, dict):
+                continue
+            selectors = [item.get("variable_selector")]
+            if item.get("input_type") == "variable":
+                selectors.append(item.get("value"))
+            refs.extend(sel for sel in selectors if isinstance(sel, list))
 
     elif t == NodeType.LIST_OPERATOR:
         var = _get(node, "variable", [])
@@ -262,7 +269,7 @@ def _build_node_outputs(nodes: list[Node]) -> dict[str, set[str]]:
                         out.add(name)
 
         elif t == NodeType.ITERATION:
-            out.add("output")
+            out.update({"output", "item", "index"})
 
         elif t == NodeType.TOOL:
             out.update({"text", "files", "json"})
@@ -364,15 +371,24 @@ def _get_reachable_nodes(nodes: list[Node], edges: list) -> set[str]:
 
 
 def _get_upstream_nodes(node_id: str, nodes: list[Node], edges: list) -> set[str]:
-    """BFS backward from node_id to find all upstream (predecessor) node IDs."""
+    """BFS backward from node_id to find all node IDs it may reference.
+
+    Container children also see the container and everything upstream of it;
+    a loop's break conditions see the loop's own variables and its children.
+    """
     reverse_adj: dict[str, list[str]] = {n.id: [] for n in nodes}
     for edge in edges:
         tgt = edge.target
         if tgt in reverse_adj:
             reverse_adj[tgt].append(edge.source)
+    for node in nodes:
+        if node.parentId:
+            reverse_adj[node.id].append(node.parentId)
 
     visited: set[str] = set()
     queue = list(reverse_adj.get(node_id, []))
+    if any(n.id == node_id and n.data.type == NodeType.LOOP for n in nodes):
+        queue += [node_id, *(n.id for n in nodes if n.parentId == node_id)]
 
     while queue:
         current = queue.pop(0)
