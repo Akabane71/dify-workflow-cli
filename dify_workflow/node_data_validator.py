@@ -306,32 +306,6 @@ def _validate_answer(node: Node) -> list[NodeDataError]:
     return errors
 
 
-def _validate_llm(node: Node) -> list[NodeDataError]:
-    errors: list[NodeDataError] = []
-    model = node.data.model
-    if model is None:
-        errors.append(NodeDataError("error", "LLM node missing 'model' configuration", node.id, "model"))
-    else:
-        provider = getattr(model, "provider", None) if not isinstance(model, dict) else model.get("provider")
-        if not provider:
-            errors.append(NodeDataError("warning", "LLM node model missing 'provider'", node.id, "model.provider"))
-    prompt = node.data.prompt_template
-    if not prompt:
-        errors.append(NodeDataError("warning", "LLM node has empty prompt template", node.id, "prompt_template"))
-    elif isinstance(prompt, list):
-        has_content = any(
-            (p.get("text", "") if isinstance(p, dict) else getattr(p, "text", ""))
-            or (p.get("jinja2_text", "") if isinstance(p, dict) else getattr(p, "jinja2_text", ""))
-            for p in prompt
-        )
-        if not has_content:
-            errors.append(NodeDataError("warning", "LLM node prompt template has no content", node.id, "prompt_template"))
-    context = node.data.context or _get_field(node, "context")
-    if context is None:
-        errors.append(NodeDataError("warning", "LLM node missing 'context' configuration", node.id, "context"))
-    return errors
-
-
 def _validate_if_else(node: Node) -> list[NodeDataError]:
     errors: list[NodeDataError] = []
     cases = node.data.cases
@@ -379,9 +353,10 @@ from .node_validators_core import (  # noqa: E402
     _validate_parameter_extractor,
     _validate_question_classifier,
     _validate_template_transform,
-    _validate_tool,
     _validate_variable_aggregator,
 )
+from .node_validators_llm import _validate_llm  # noqa: E402
+from .node_validators_tool import _validate_tool  # noqa: E402
 from .node_validators_extra import (  # noqa: E402
     _validate_agent,
     _validate_datasource,

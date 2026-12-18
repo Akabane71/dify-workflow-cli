@@ -92,7 +92,7 @@ dify-workflow checklist workflow.yaml -j
 - [ ] 校验 `sourceHandle` 是否对应 `if-else`、`question-classifier`、`human-input` 的真实分支
 - [ ] 校验 `tool_parameters` 中的变量引用
 - [ ] 只写 `loop_id` / `iteration_id` 而漏写 `parentId` 时自动补全，或给出直接的提示
-- [ ] 修复 `tool_configurations` 误报：Dify 自带示例 `search_dify_from_2023_to_2025.yml` 目前被误判为不合法
+- [x] 修复 `tool_configurations` 误报：Dify 自带示例 `search_dify_from_2023_to_2025.yml` 曾被误判为不合法
 - [ ] 评估提供一个合并命令，一次完成补全、排版和校验
 
 ### CLI 收敛

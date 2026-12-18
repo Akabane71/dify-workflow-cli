@@ -22,7 +22,7 @@ KNOWN_FINDINGS = {
 }
 
 
-def _example_files() -> list[Path]:
+def example_files() -> list[Path]:
     files = [*ROOT.glob("docs/examples/*.yaml"), *ROOT.glob("tests/fixtures/workflow/*.yml")]
     # The Dify checkout is optional and ignored by git; a worktree finds it in the main checkout
     for parent in (ROOT, *ROOT.parents):
@@ -30,8 +30,21 @@ def _example_files() -> list[Path]:
             return [*files, *(parent / DIFY_FIXTURES).glob("*.yml")]
     return files
 
+# Examples that Dify itself would refuse to publish or run: file name -> fields with errors
+INVALID_EXAMPLES = {
+    "basic_chatflow.yml": {"model.provider"},  # the provider is empty in Dify's own file
+    "broken_loop_workflow.yml": {f"items[{i}].{name}" for i in range(6) for name in ("variable_selector", "operation")},
+    "handwritten_minimal_loop.yml": {"start_node_id"},
+}
 
-@pytest.mark.parametrize("path", _example_files(), ids=lambda path: f"{path.parent.parent.name}-{path.stem}")
+
+@pytest.mark.parametrize("path", example_files(), ids=lambda path: f"{path.parent.parent.name}-{path.stem}")
+def test_only_invalid_examples_have_errors(path: Path):
+    errors = {error.field for error in validate_workflow(load_workflow(path)).errors if error.level == "error"}
+    assert errors == INVALID_EXAMPLES.get(path.name, set())
+
+
+@pytest.mark.parametrize("path", example_files(), ids=lambda path: f"{path.parent.parent.name}-{path.stem}")
 def test_examples_have_no_unexpected_findings(path: Path):
     findings = [(issue.node_id, issue.field) for issue in validate_logic(load_workflow(path))]
     assert findings == KNOWN_FINDINGS.get(path.name, [])

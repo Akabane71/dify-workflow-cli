@@ -1,6 +1,6 @@
 """Node data validators for core node types.
 
-Covers: code, template_transform, http_request, tool, knowledge_retrieval,
+Covers: code, template_transform, http_request, knowledge_retrieval,
 question_classifier, parameter_extractor, variable_aggregator,
 iteration, loop, document_extractor, list_operator.
 """
@@ -20,8 +20,6 @@ from .node_data_validator import (
     _VALID_HTTP_BODY_TYPES,
     _VALID_LOOP_VAR_TYPES,
     _VALID_PARAMETER_TYPES,
-    _VALID_TOOL_INPUT_TYPES,
-    _VALID_TOOL_PROVIDER_TYPES,
 )
 
 
@@ -200,69 +198,6 @@ def _validate_http_request(node: Node) -> list[NodeDataError]:
                 f"HTTP Request invalid body type: {body_type!r}",
                 node.id, "body.type",
             ))
-
-    return errors
-
-
-def _validate_tool(node: Node) -> list[NodeDataError]:
-    errors: list[NodeDataError] = []
-    for field in ("provider_id", "tool_name"):
-        if not _get_field(node, field):
-            errors.append(NodeDataError("warning", f"Tool node missing '{field}'", node.id, field))
-
-    # provider_type validation (graphon ToolProviderType enum)
-    provider_type = node.data.provider_type or _get_field(node, "provider_type")
-    if provider_type and provider_type not in _VALID_TOOL_PROVIDER_TYPES:
-        errors.append(NodeDataError(
-            "error",
-            f"Tool node invalid provider_type: {provider_type!r} "
-            f"(valid: {', '.join(sorted(_VALID_TOOL_PROVIDER_TYPES))})",
-            node.id, "provider_type",
-        ))
-
-    # tool_configurations validation (graphon ToolEntity.validate_tool_configurations)
-    tool_configs = node.data.tool_parameters if node.data.tool_parameters is None else _get_field(node, "tool_configurations")
-    if tool_configs is not None:
-        if not isinstance(tool_configs, dict):
-            errors.append(NodeDataError(
-                "error", "Tool node tool_configurations must be a dict",
-                node.id, "tool_configurations",
-            ))
-        else:
-            for key, val in tool_configs.items():
-                if val is not None and not isinstance(val, (str, int, float, bool)):
-                    errors.append(NodeDataError(
-                        "error",
-                        f"Tool node tool_configurations['{key}'] must be a scalar (str/int/float/bool)",
-                        node.id, f"tool_configurations.{key}",
-                    ))
-
-    # tool_parameters validation (graphon ToolNodeData.ToolInput type cross-validation)
-    tool_params = node.data.tool_parameters or _get_field(node, "tool_parameters")
-    if isinstance(tool_params, dict):
-        for pname, param in tool_params.items():
-            if isinstance(param, dict):
-                ptype = param.get("type")
-                pvalue = param.get("value")
-                if ptype and ptype not in _VALID_TOOL_INPUT_TYPES:
-                    errors.append(NodeDataError(
-                        "error",
-                        f"Tool node parameter '{pname}' invalid type: {ptype!r} (must be 'mixed', 'variable', or 'constant')",
-                        node.id, f"tool_parameters.{pname}.type",
-                    ))
-                if ptype and pvalue is not None:
-                    if ptype == "mixed" and not isinstance(pvalue, str):
-                        errors.append(NodeDataError(
-                            "error",
-                            f"Tool node parameter '{pname}' value must be string for type 'mixed'",
-                            node.id, f"tool_parameters.{pname}.value",
-                        ))
-                    elif ptype == "variable" and not isinstance(pvalue, list):
-                        errors.append(NodeDataError(
-                            "error",
-                            f"Tool node parameter '{pname}' value must be list[str] for type 'variable'",
-                            node.id, f"tool_parameters.{pname}.value",
-                        ))
 
     return errors
 

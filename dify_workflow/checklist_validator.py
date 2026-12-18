@@ -11,6 +11,7 @@ import re
 from typing import Any
 
 from .models import DifyDSL, Node, NodeType
+from .node_outputs import NodeOutputs, node_outputs
 
 # ── Error type ──────────────────────────────────────────────────────────
 
@@ -52,12 +53,6 @@ def _get(node: Node, field: str, default: Any = None) -> Any:
 _SPECIAL_PREFIXES = frozenset({"sys", "env", "conversation", "rag"})
 
 _TEMPLATE_VAR_RE = re.compile(r"\{\{#([^#]+)#\}\}")
-
-_EMPTY_OPS = frozenset({
-    "is empty", "is not empty", "empty", "not empty",
-    "is-empty", "is-not-empty", "null", "not null",
-    "is null", "is not null",
-})
 
 
 def _extract_template_vars(text: str) -> list[list[str]]:
@@ -192,18 +187,7 @@ def _extract_used_vars(node: Node) -> list[list[str]]:
                     refs.append(list(vs))
 
     elif t == NodeType.VARIABLE_ASSIGNER:
-        variables = _get(node, "variables", [])
-        if isinstance(variables, list):
-            for v in variables:
-                if isinstance(v, list) and v:
-                    refs.append(v)
-        for item in _get(node, "items", []) or []:
-            if not isinstance(item, dict):
-                continue
-            selectors = [item.get("variable_selector")]
-            if item.get("input_type") == "variable":
-                selectors.append(item.get("value"))
-            refs.extend(sel for sel in selectors if isinstance(sel, list))
+        refs.extend(_assigner_references(node))
 
     elif t == NodeType.LIST_OPERATOR:
         var = _get(node, "variable", [])
@@ -223,99 +207,63 @@ def _extract_used_vars(node: Node) -> list[list[str]]:
     return [r for r in refs if r and len(r) >= 1]
 
 
-# ── Build available outputs map ─────────────────────────────────────────
+def _assigner_references(node: Node) -> list[list[str]]:
+    """Selectors written and read by a v1 (single variable) or v2 (``items``) assigner."""
+    selectors = [_get(node, field) for field in ("assigned_variable_selector", "input_variable_selector")]
+    variables = _get(node, "variables", [])
+    if isinstance(variables, list):
+        selectors.extend(variables)
+    items = _get(node, "items", [])
+    for item in items if isinstance(items, list) else []:
+        if not isinstance(item, dict):
+            continue
+        selectors.append(item.get("variable_selector"))
+        if item.get("input_type") == "variable":
+            selectors.append(item.get("value"))
+    return [selector for selector in selectors if isinstance(selector, list)]
 
-def _build_node_outputs(nodes: list[Node]) -> dict[str, set[str]]:
-    """Build mapping: node_id → set of output variable names it provides."""
-    outputs_map: dict[str, set[str]] = {}
 
+# ── Variable reference validation ───────────────────────────────────────
+
+def _check_references(nodes: list[Node], edges: list) -> list[ChecklistError]:
+    """Referenced nodes must exist, run earlier, and provide the referenced output."""
+    outputs = {node.id: node_outputs(node) for node in nodes}
+    errors: list[ChecklistError] = []
     for node in nodes:
-        nid = node.id
-        t = node.data.type
-        out: set[str] = set()
+        references = [ref for ref in _extract_used_vars(node) if ref[0] not in _SPECIAL_PREFIXES]
+        if not references:
+            continue
+        upstream = _get_upstream_nodes(node.id, nodes, edges)
+        for reference in references:
+            error = _check_reference(node, reference, outputs, upstream)
+            if error:
+                errors.append(error)
+    return errors
 
-        if t == NodeType.START:
-            variables = _get(node, "variables", [])
-            if isinstance(variables, list):
-                for v in variables:
-                    var_name = v.get("variable", "") if isinstance(v, dict) else getattr(v, "variable", "")
-                    if var_name:
-                        out.add(var_name)
 
-        elif t == NodeType.LLM:
-            out.update({"text", "reasoning_content", "usage"})
+def _check_reference(
+    node: Node, reference: list[str], outputs: dict[str, NodeOutputs], upstream: set[str],
+) -> ChecklistError | None:
+    def issue(reason: str, level: str = "error") -> ChecklistError:
+        return ChecklistError(level, f"Invalid variable: {reason}", node.id, node.data.title, "value_selector")
 
-        elif t == NodeType.CODE:
-            code_outputs = _get(node, "outputs")
-            if isinstance(code_outputs, dict):
-                out.update(code_outputs.keys())
+    source = reference[0]
+    if source not in outputs:
+        return issue(f"references non-existent node '{source}'")
+    if source not in upstream:
+        return issue(f"node '{source}' is not upstream of '{node.id}'")
 
-        elif t == NodeType.KNOWLEDGE_RETRIEVAL:
-            out.add("result")
-
-        elif t == NodeType.HTTP_REQUEST:
-            out.update({"body", "status_code", "headers", "files"})
-
-        elif t == NodeType.TEMPLATE_TRANSFORM:
-            out.add("output")
-
-        elif t == NodeType.PARAMETER_EXTRACTOR:
-            out.update({"__is_success", "__reason", "__usage"})
-            params = _get(node, "parameters", [])
-            if isinstance(params, list):
-                for p in params:
-                    name = p.get("name", "") if isinstance(p, dict) else getattr(p, "name", "")
-                    if name:
-                        out.add(name)
-
-        elif t == NodeType.ITERATION:
-            out.update({"output", "item", "index"})
-
-        elif t == NodeType.TOOL:
-            out.update({"text", "files", "json"})
-
-        elif t == NodeType.HUMAN_INPUT:
-            out.update({"__action_id", "__rendered_content"})
-
-        elif t == NodeType.DOCUMENT_EXTRACTOR:
-            out.add("text")
-
-        elif t == NodeType.AGENT:
-            out.update({"text", "files", "json", "usage"})
-
-        elif t == NodeType.LOOP:
-            loop_vars = _get(node, "loop_variables", [])
-            if isinstance(loop_vars, list):
-                for lv in loop_vars:
-                    label = lv.get("label", "") if isinstance(lv, dict) else getattr(lv, "label", "")
-                    if label:
-                        out.add(label)
-
-        elif t == NodeType.IF_ELSE:
-            pass
-
-        elif t == NodeType.QUESTION_CLASSIFIER:
-            out.update({"class_name", "usage"})
-
-        elif t == NodeType.VARIABLE_ASSIGNER:
-            out.add("output")
-
-        elif t == NodeType.VARIABLE_AGGREGATOR:
-            out.add("output")
-
-        elif t == NodeType.LIST_OPERATOR:
-            out.update({"result", "first_record", "last_record"})
-
-        elif t == NodeType.DATASOURCE:
-            out.add("*")
-
-        else:
-            # Unknown types: accept any reference to avoid false positives
-            out.add("*")
-
-        outputs_map[nid] = out
-
-    return outputs_map
+    source_outputs = outputs[source]
+    if len(reference) < 2 or reference[1] in source_outputs.types:
+        return None
+    if not source_outputs.is_open:
+        return issue(f"node '{source}' has no output '{reference[1]}'")
+    if not source_outputs.types:
+        return None  # nothing is known about the outputs of this node
+    return issue(
+        f"node '{source}' has no standard output '{reference[1]}'. "
+        f"Ignore this if the plugin declares it.", "warning",
+    )
 
 
 # ── Connectivity check (mirrors getValidTreeNodes) ──────────────────────
@@ -427,53 +375,7 @@ def validate_checklist(dsl: DifyDSL) -> list[ChecklistError]:
             errors.extend(checker(node))
 
     # 2. Variable reference validation
-    node_outputs = _build_node_outputs(nodes)
-    node_id_set = set(node_outputs.keys())
-
-    for node in nodes:
-        used_vars = _extract_used_vars(node)
-        if not used_vars:
-            continue
-
-        # Lazily compute upstream nodes for this node
-        upstream: set[str] | None = None
-
-        for ref in used_vars:
-            if not ref:
-                continue
-            prefix = ref[0]
-            if prefix in _SPECIAL_PREFIXES:
-                continue
-            # Check node exists
-            if prefix not in node_id_set:
-                errors.append(ChecklistError(
-                    "error",
-                    f"Invalid variable: references non-existent node '{prefix}'",
-                    node.id, node.data.title, "value_selector",
-                ))
-                continue
-            # Check node is upstream (reachable predecessor)
-            if upstream is None:
-                upstream = _get_upstream_nodes(node.id, nodes, edges)
-            if prefix not in upstream:
-                errors.append(ChecklistError(
-                    "error",
-                    f"Invalid variable: node '{prefix}' is not upstream of '{node.id}'",
-                    node.id, node.data.title, "value_selector",
-                ))
-                continue
-            # Check output exists (if node has known outputs)
-            target_outputs = node_outputs[prefix]
-            if "*" in target_outputs:
-                continue
-            if len(ref) >= 2:
-                output_name = ref[1]
-                if output_name not in target_outputs:
-                    errors.append(ChecklistError(
-                        "error",
-                        f"Invalid variable: node '{prefix}' has no output '{output_name}'",
-                        node.id, node.data.title, "value_selector",
-                    ))
+    errors.extend(_check_references(nodes, edges))
 
     # 3. Connectivity check — unconnected nodes
     reachable = _get_reachable_nodes(nodes, edges)

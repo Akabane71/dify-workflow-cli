@@ -7,8 +7,9 @@ from typing import Any
 from ..checklist_validator import _get_upstream_nodes
 from ..models import Node, NodeType
 from ..node_data_validator import NodeDataError, _get_field
+from ..node_outputs import node_outputs
 from .variable_references import SPECIAL_PREFIXES, VariableReference, template_references
-from .variable_types import node_outputs, special_variable_names
+from .variable_types import special_variable_names
 from .workflow_graph import WorkflowGraph
 
 # Dify also fills in {{#...#}} for "constant" values, but only in tool_parameters

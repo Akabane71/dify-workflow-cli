@@ -217,11 +217,13 @@ dify_workflow/
 ├── editor.py                # 通用图编辑操作（节点/边增删改）
 ├── validator.py             # 模式分派校验器（自动检测模式→调用专用校验）
 ├── node_data_validator.py   # 节点数据校验（对齐 Dify graphon 节点 schema，25 种类型）
-├── node_validators_core.py  # 核心节点校验器（LLM/Code/HTTP/IF-ELSE/Tool 等）
+├── node_validators_core.py  # 核心节点校验器（Code/HTTP/Loop 等），LLM 和 Tool 在 node_validators_llm/tool.py
 ├── node_validators_extra.py # 扩展节点校验器（Iteration/Loop/Agent 等）
 ├── frontend_validator.py    # 前端兼容性校验（导入后不崩溃）
 ├── checklist_validator.py   # Pre-publish 清单（对齐 Dify use-checklist.ts 三层校验）
-├── checklist_checks.py      # 清单子检查函数
+├── checklist_checks.py      # 清单子检查函数，条件检查在 checklist_conditions.py
+├── node_outputs.py          # 各类节点的输出变量，清单和静态逻辑检查共用
+├── llm_prompts.py           # LLM 提示词和记忆的判定
 ├── logic_checks/            # 静态逻辑检查（分支、数据流、类型、循环、代码返回值）
 ├── layout.py                # 自动布局引擎（5 种策略调度）
 ├── layout_tree.py           # 树形布局算法（Dify 风格左→右分支分组）

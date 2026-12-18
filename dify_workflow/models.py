@@ -14,7 +14,7 @@ import uuid
 from enum import StrEnum
 from typing import Any
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, StrictBool
 
 
 # --- Enums ---
@@ -65,16 +65,25 @@ class VariableType(StrEnum):
     NUMBER = "number"
     FILE = "file"
     FILE_LIST = "file-list"
+    CHECKBOX = "checkbox"
+    JSON_OBJECT = "json_object"
+    EXTERNAL_DATA_TOOL = "external_data_tool"
 
 
 # --- Sub-models ---
 
-class Position(BaseModel):
+class DslModel(BaseModel):
+    """Base of all sub-models: keeps undeclared fields, so saving a file never drops them."""
+
+    model_config = {"extra": "allow"}
+
+
+class Position(DslModel):
     x: float = 0.0
     y: float = 0.0
 
 
-class StartVariable(BaseModel):
+class StartVariable(DslModel):
     variable: str
     label: str = ""
     type: VariableType = VariableType.TEXT_INPUT
@@ -89,44 +98,43 @@ class StartVariable(BaseModel):
             self.label = self.variable
 
 
-class OutputVariable(BaseModel):
+class OutputVariable(DslModel):
     variable: str
     value_selector: list[str] = Field(default_factory=list)
     value_type: str = "string"
 
 
-class ModelConfig(BaseModel):
+class ModelConfig(DslModel):
     provider: str = "openai"
     name: str = "gpt-3.5-turbo"
     mode: str = "chat"
     completion_params: dict[str, Any] = Field(default_factory=dict)
 
 
-class PromptMessage(BaseModel):
+class PromptMessage(DslModel):
     role: str = "user"
     text: str = ""
 
 
-class VisionConfig(BaseModel):
+class VisionConfig(DslModel):
     enabled: bool = False
     configs: dict[str, Any] = Field(default_factory=lambda: {"variable_selector": []})
 
 
-class MemoryConfig(BaseModel):
-    enabled: bool = False
+class MemoryConfig(DslModel):
+    # Not a Dify field: Dify turns memory on when ``memory`` exists
+    enabled: bool | None = None
     window: dict[str, Any] = Field(default_factory=lambda: {"enabled": False, "size": 50})
 
-    # Keeps query_prompt_template, which may reference variables
-    model_config = {"extra": "allow"}
 
-
-class ContextConfig(BaseModel):
+class ContextConfig(DslModel):
     enabled: bool = False
     variable_selector: list[str] = Field(default_factory=list)
 
 
-class RetryConfig(BaseModel):
-    enabled: bool = False
+class RetryConfig(DslModel):
+    # Not a Dify field: Dify reads ``retry_enabled``
+    enabled: bool | None = None
     max_retries: int = 1
     retry_interval: int = 1000
     exponential_backoff: dict[str, Any] = Field(
@@ -134,15 +142,15 @@ class RetryConfig(BaseModel):
     )
 
 
-class IfElseCondition(BaseModel):
+class IfElseCondition(DslModel):
     id: str = Field(default_factory=lambda: str(uuid.uuid4()))
     comparison_operator: str = "contains"
-    value: str = ""
+    value: str | list[str] | StrictBool | None = ""
     varType: str = "string"
     variable_selector: list[str] = Field(default_factory=list)
 
 
-class IfElseCase(BaseModel):
+class IfElseCase(DslModel):
     id: str = "true"
     case_id: str = "true"
     conditions: list[IfElseCondition] = Field(default_factory=list)
@@ -151,7 +159,7 @@ class IfElseCase(BaseModel):
 
 # --- Node Data ---
 
-class NodeData(BaseModel):
+class NodeData(DslModel):
     """Base node data. The `type` field determines the node kind."""
     type: NodeType
     title: str = ""
@@ -163,7 +171,8 @@ class NodeData(BaseModel):
     outputs: list[OutputVariable] | dict[str, Any] | None = None
     # LLM node
     model: ModelConfig | None = None
-    prompt_template: list[PromptMessage] | None = None
+    # Chat models use a list of messages, completion models a single one
+    prompt_template: list[PromptMessage] | dict[str, Any] | None = None
     vision: VisionConfig | None = None
     memory: MemoryConfig | None = None
     context: ContextConfig | None = None
@@ -195,10 +204,8 @@ class NodeData(BaseModel):
     iterator_selector: list[str] | None = None
     output_selector: list[str] | None = None
 
-    model_config = {"extra": "allow"}
 
-
-class Node(BaseModel):
+class Node(DslModel):
     id: str = Field(default_factory=lambda: str(int(time.time() * 1000)))
     type: str = "custom"
     data: NodeData
@@ -213,19 +220,15 @@ class Node(BaseModel):
     parentId: str | None = None
     zIndex: int | None = None
 
-    model_config = {"extra": "allow"}
 
-
-class EdgeData(BaseModel):
+class EdgeData(DslModel):
     sourceType: str = ""
     targetType: str = ""
     isInIteration: bool = False
     isInLoop: bool = False
 
-    model_config = {"extra": "allow"}
 
-
-class Edge(BaseModel):
+class Edge(DslModel):
     id: str = ""
     source: str
     target: str
@@ -235,28 +238,24 @@ class Edge(BaseModel):
     zIndex: int = 0
     data: EdgeData = Field(default_factory=EdgeData)
 
-    model_config = {"extra": "allow"}
-
     def model_post_init(self, __context: Any) -> None:
         if not self.id:
             self.id = f"{self.source}-{self.sourceHandle}-{self.target}-{self.targetHandle}"
 
 
-class Viewport(BaseModel):
+class Viewport(DslModel):
     x: float = 0
     y: float = 0
     zoom: float = 1.0
 
 
-class Graph(BaseModel):
+class Graph(DslModel):
     nodes: list[Node] = Field(default_factory=list)
     edges: list[Edge] = Field(default_factory=list)
     viewport: Viewport = Field(default_factory=Viewport)
 
-    model_config = {"extra": "allow"}
 
-
-class Features(BaseModel):
+class Features(DslModel):
     file_upload: dict[str, Any] = Field(default_factory=lambda: {"enabled": False})
     opening_statement: str = ""
     retriever_resource: dict[str, Any] = Field(default_factory=lambda: {"enabled": False})
@@ -266,30 +265,24 @@ class Features(BaseModel):
     suggested_questions_after_answer: dict[str, Any] = Field(default_factory=lambda: {"enabled": False})
     text_to_speech: dict[str, Any] = Field(default_factory=lambda: {"enabled": False})
 
-    model_config = {"extra": "allow"}
 
-
-class EnvironmentVariable(BaseModel):
+class EnvironmentVariable(DslModel):
     id: str = Field(default_factory=lambda: str(uuid.uuid4()))
     name: str
-    value: str = ""
+    value: str | int | float = ""
     value_type: str = "string"
     description: str = ""
 
-    model_config = {"extra": "allow"}
 
-
-class WorkflowContent(BaseModel):
+class WorkflowContent(DslModel):
     graph: Graph = Field(default_factory=Graph)
     features: Features = Field(default_factory=Features)
     environment_variables: list[EnvironmentVariable] = Field(default_factory=list)
     conversation_variables: list[dict[str, Any]] = Field(default_factory=list)
     rag_pipeline_variables: list[dict[str, Any]] = Field(default_factory=list)
 
-    model_config = {"extra": "allow"}
 
-
-class AppInfo(BaseModel):
+class AppInfo(DslModel):
     name: str = "Untitled Workflow"
     mode: AppMode = AppMode.WORKFLOW
     icon: str = "🤖"
@@ -298,39 +291,31 @@ class AppInfo(BaseModel):
     description: str = ""
     use_icon_as_answer_icon: bool = False
 
-    model_config = {"extra": "allow"}
 
-
-class Dependency(BaseModel):
+class Dependency(DslModel):
     name: str = ""
     type: str = ""
     version: str = ""
 
-    model_config = {"extra": "allow"}
-
 
 # --- ModelConfig-based models (chat / agent-chat / completion) ---
 
-class AgentToolConfig(BaseModel):
+class AgentToolConfig(DslModel):
     """A single tool in agent_mode.tools."""
     tool_type: str = "builtin"
     provider_id: str = ""
     tool_name: str = ""
     tool_parameters: dict[str, Any] = Field(default_factory=dict)
 
-    model_config = {"extra": "allow"}
 
-
-class AgentModeConfig(BaseModel):
+class AgentModeConfig(DslModel):
     """Agent mode configuration (used in model_config for agent-chat apps)."""
     enabled: bool = False
     strategy: str = "function_call"
     tools: list[AgentToolConfig] = Field(default_factory=list)
 
-    model_config = {"extra": "allow"}
 
-
-class DatasetConfig(BaseModel):
+class DatasetConfig(DslModel):
     """Dataset/knowledge base configuration."""
     datasets: dict[str, Any] = Field(default_factory=lambda: {"datasets": []})
     retrieval_model: str = "single"
@@ -339,10 +324,8 @@ class DatasetConfig(BaseModel):
     score_threshold_enabled: bool = False
     reranking_mode: str | None = None
 
-    model_config = {"extra": "allow"}
 
-
-class ModelConfigContent(BaseModel):
+class ModelConfigContent(DslModel):
     """The model_config section for chat/agent-chat/completion modes.
 
     This replaces the workflow section for non-workflow-based apps.
@@ -381,8 +364,6 @@ class ModelConfigContent(BaseModel):
         "retrieval_model": "single",
     })
     annotation_reply: dict[str, Any] | None = None
-
-    model_config = {"extra": "allow"}
 
 
 CURRENT_DSL_VERSION = "0.6.0"

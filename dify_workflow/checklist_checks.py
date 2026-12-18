@@ -15,8 +15,9 @@ from .checklist_validator import (
     _extras,
     _get,
     _is_selector_empty,
-    _EMPTY_OPS,
 )
+from .checklist_conditions import check_condition
+from .llm_prompts import has_memory, has_prompt_content
 
 
 # ── Node configuration checks (mirrors frontend checkValid) ────────────
@@ -59,21 +60,10 @@ def _check_llm(node: Node) -> list[ChecklistError]:
         if not provider:
             errors.append(ChecklistError("error", "LLM node: model provider required", node.id, node.data.title, "model.provider"))
 
-    prompt = _get(node, "prompt_template")
-    if prompt is not None:
-        is_empty = True
-        if isinstance(prompt, list):
-            for p in prompt:
-                text = p.get("text", "") if isinstance(p, dict) else getattr(p, "text", "")
-                jinja = p.get("jinja2_text", "") if isinstance(p, dict) else getattr(p, "jinja2_text", "")
-                if text or jinja:
-                    is_empty = False
-                    break
-        elif isinstance(prompt, dict):
-            if prompt.get("text") or prompt.get("jinja2_text"):
-                is_empty = False
-        if is_empty and not errors:
-            errors.append(ChecklistError("error", "LLM node: prompt required", node.id, node.data.title, "prompt_template"))
+    # With memory, Dify sends the user's message, so the prompt may stay empty
+    prompt = node.data.prompt_template
+    if prompt is not None and not errors and not has_memory(node) and not has_prompt_content(prompt):
+        errors.append(ChecklistError("error", "LLM node: prompt required", node.id, node.data.title, "prompt_template"))
 
     vision = _get(node, "vision")
     if isinstance(vision, dict) and vision.get("enabled"):
@@ -118,21 +108,7 @@ def _check_if_else(node: Node) -> list[ChecklistError]:
             continue
 
         for cj, cond in enumerate(conditions):
-            if isinstance(cond, dict):
-                vs = cond.get("variable_selector", [])
-                op = cond.get("comparison_operator", "")
-                val = cond.get("value")
-            else:
-                vs = getattr(cond, "variable_selector", [])
-                op = getattr(cond, "comparison_operator", "")
-                val = getattr(cond, "value", None)
-
-            if _is_selector_empty(vs):
-                errors.append(ChecklistError("error", "IF/ELSE node: condition variable required", node.id, node.data.title, f"cases[{ci}].conditions[{cj}].variable_selector"))
-            if not op:
-                errors.append(ChecklistError("error", "IF/ELSE node: condition operator required", node.id, node.data.title, f"cases[{ci}].conditions[{cj}].comparison_operator"))
-            elif op.lower() not in _EMPTY_OPS and not val:
-                errors.append(ChecklistError("error", "IF/ELSE node: condition value required", node.id, node.data.title, f"cases[{ci}].conditions[{cj}].value"))
+            errors.extend(check_condition(node, cond, "IF/ELSE node: condition", f"cases[{ci}].conditions[{cj}]"))
     return errors
 
 
@@ -258,20 +234,7 @@ def _check_loop(node: Node) -> list[ChecklistError]:
     conditions = _get(node, "break_conditions", [])
     if isinstance(conditions, list):
         for i, cond in enumerate(conditions):
-            if isinstance(cond, dict):
-                vs = cond.get("variable_selector", [])
-                op = cond.get("comparison_operator", "")
-                val = cond.get("value")
-            else:
-                vs = getattr(cond, "variable_selector", [])
-                op = getattr(cond, "comparison_operator", "")
-                val = getattr(cond, "value", None)
-            if _is_selector_empty(vs):
-                errors.append(ChecklistError("error", "Loop node: break condition variable required", node.id, node.data.title, f"break_conditions[{i}].variable_selector"))
-            if not op:
-                errors.append(ChecklistError("error", "Loop node: break condition operator required", node.id, node.data.title, f"break_conditions[{i}].comparison_operator"))
-            elif op.lower() not in _EMPTY_OPS and not val:
-                errors.append(ChecklistError("error", "Loop node: break condition value required", node.id, node.data.title, f"break_conditions[{i}].value"))
+            errors.extend(check_condition(node, cond, "Loop node: break condition", f"break_conditions[{i}]"))
     return errors
 
 
@@ -304,8 +267,21 @@ def _check_document_extractor(node: Node) -> list[ChecklistError]:
 _VALUELESS_ASSIGNER_OPS = frozenset({"clear", "remove-first", "remove-last"})
 
 
+def _check_assigner_v1(node: Node) -> list[ChecklistError]:
+    """v1 writes a single variable and has no ``items``."""
+    required = ["assigned_variable_selector"]
+    if _get(node, "write_mode") != "clear":
+        required.append("input_variable_selector")
+    return [
+        ChecklistError("error", f"Variable Assigner: {field} required", node.id, node.data.title, field)
+        for field in required if _is_selector_empty(_get(node, field))
+    ]
+
+
 def _check_variable_assigner(node: Node) -> list[ChecklistError]:
-    items = _get(node, "items", [])
+    items = _get(node, "items")
+    if items is None and str(_get(node, "version", "1")) == "1":
+        return _check_assigner_v1(node)
     if not items:
         return [ChecklistError("error", "Variable Assigner: items required", node.id, node.data.title, "items")]
 
