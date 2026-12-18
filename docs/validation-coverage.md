@@ -286,7 +286,7 @@ CLI 通过 `frontend_validator.py` 模块在生成阶段拦截这些问题。
 | 工具参数引用 | `tool_references.py` | 错误 | `tool_parameters` 和 `tool_configurations` 引用的节点、输出、环境变量和会话变量必须存在，且节点在上游。引用插件自定义输出时为警告 |
 | 变量类型 | `variable_usage.py` | 错误 | 条件运算符与变量类型匹配、运算符受支持（例如 `>=` 应写成 `≥`）、数字与数字比较；iteration、list-operator、document-extractor 的输入类型；assigner 的操作类型。类型仅由前端声明时为警告 |
 | 分支变量 | `branch_variables.py` | 警告 | 节点可能在变量尚未产生的路径上运行，包括失败分支和循环跳出条件 |
-| 循环跳出条件 | `loop_conditions.py` | 错误 | 条件依赖的变量在循环内必须有节点更新。仍有其他条件会变化或有 loop-end 节点时为警告 |
+| 循环跳出条件 | `loop_conditions.py` | 错误 | 条件两侧依赖的变量中，至少有一个在循环内有节点更新。仍有其他条件会变化或有 loop-end 节点时为警告 |
 | 代码返回值 | `code_outputs.py` | 错误 | `main` 返回的字段与 `outputs` 完全一致（Dify 同样拒绝多余字段）、必须返回 dict、Python 语法。JavaScript 为警告 |
 | 未使用的变量 | `unused_variables.py` | 警告 | 开始节点的输入，或 LLM、代码、模板等只产生数据的节点，其输出从未被引用 |
 | 并行写入 | `parallel_writes.py` | 警告 | 可能同时运行的 assigner 写入同一变量；并行迭代中写入外部变量 |

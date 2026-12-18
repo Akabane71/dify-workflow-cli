@@ -9,7 +9,7 @@ from dify_workflow.logic_checks.branch_variables import check_branch_variables
 from dify_workflow.logic_checks.loop_conditions import check_loop_conditions
 from dify_workflow.logic_checks.parallel_writes import check_parallel_writes
 
-from .logic_helpers import assigner, build_graph, end, if_else, loop, node, start, template
+from .logic_helpers import assigner, build_graph, condition, end, if_else, loop, node, start, template
 
 CLASSES = [{"id": "refund", "name": "退款"}, {"id": "other", "name": "其他"}]
 STATE = ["conversation", "state"]
@@ -211,6 +211,21 @@ class TestLoopConditions:
             [start(), *loop(["start", "query"]), node("work", "loop-end", "loop")], self.EDGES)
         for graph in (one_of_two, loop_end):
             assert [i.level for i in check_loop_conditions(graph)] == ["warning"]
+
+    @pytest.mark.parametrize("value, operator, expected", [
+        ("{{#work.output#}}", "is", []),                     # node inside the loop
+        ("{{#conversation.state#}}", "is", []),              # written inside the loop
+        ("{{#start.amount#}}", "is", ["error"]),             # fixed on both sides
+        ("{{#work.output#}}", "not empty", ["error"]),       # the operator ignores the value
+    ])
+    def test_variables_in_the_comparison_value_count(self, value, operator, expected):
+        loop_nodes = loop()
+        loop_nodes[0]["data"]["break_conditions"] = [condition(["start", "query"], operator, value)]
+        graph = build_graph(
+            [start(), *loop_nodes, template("work", parent="loop"), assigner("save", STATE, "loop")],
+            [*self.EDGES, "work > save"],
+        )
+        assert [i.level for i in check_loop_conditions(graph)] == expected
 
 
 class TestParallelWrites:
