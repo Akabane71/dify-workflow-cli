@@ -80,7 +80,7 @@
 | **start** | variables | VariableEntityType | 去重 | ✅ |
 | **end** | outputs | — | — | ✅ |
 | **answer** | answer | — | — | ✅ |
-| **llm** | model, prompt_template | — | context 存在 | ✅ |
+| **llm** | model；没有 `memory` 时还需要 prompt_template | — | context 存在 | ✅ |
 | **code** | code, code_language, variables, outputs | python3/javascript, `def main()`/`function main()` 函数签名, 参数匹配 variables, outputs dict 结构, Output.type ∈ _ALLOWED_OUTPUT_FROM_CODE | ✅ |
 | **if-else** | cases | — | — | ✅ |
 | **template-transform** | template | — | — | ✅ |
@@ -164,7 +164,9 @@ body:
 
 ```
 provider_type       → plugin/builtin/workflow/api/app/dataset-retrieval/mcp
-tool_configurations → 必须为 dict，值只能是 str/int/float/bool
+tool_configurations → 必须为 dict，值为以下两种之一：
+  ├── 标量           → str/int/float/bool（旧格式）
+  └── {type, value} → tool_node_version 2 的格式，规则同 tool_parameters
 tool_parameters:
   ├── type  → "mixed"/"variable"/"constant"
   └── value → mixed→str, variable→list[str], constant→scalar/dict/list
@@ -182,9 +184,26 @@ outputs.{name}.type → string/number/object/boolean/array[string]/array[number]
 loop_variables[].var_type → string/number/object/boolean/array[string]/array[number]/array[object]/array[boolean]
 ```
 
+### 4.7 发布检查清单中容易误判的规则
+
+以下规则以 Dify 前端的 `checkValid` 和运行时为准，避免把合法内容报为错误：
+
+| 内容 | 规则 |
+|------|------|
+| 节点输出 | 由 `node_outputs.py` 统一提供，检查清单和静态逻辑检查共用。包括变量聚合器的分组名、LLM 的 `structured_output`（需要 `structured_output_enabled: true`），以及设置 `error_strategy` 后的 `error_message` / `error_type` |
+| 工具和 Agent 的自定义输出 | 由插件声明，文件中不一定有，引用未知名称时只报警告。节点带有 `output_schema` 时，其中的名称视为已知 |
+| LLM 提示词 | 节点有 `memory` 时可以为空，Dify 会发送用户的消息。支持 `jinja2_text`，以及 completion 模型的单个 `{text}` 格式 |
+| LLM 记忆 | Dify 只看 `memory` 是否存在。`memory.enabled: false` 是本工具自己的写法，校验时视为未启用 |
+| assigner v1 | 没有 `version` 或 `version: '1'` 时不需要 `items`，改为检查 `assigned_variable_selector` 和 `input_variable_selector` |
+| 条件的值 | `false` 是有效的值；`exists` / `not exists` 不需要值；文件条件检查 `sub_variable_condition` 中的值 |
+
+`models.py` 的所有子模型都保留未声明的字段，保存文件时不会丢失，例如 `jinja2_text`、`retry_enabled`、`allowed_file_types`。值为 `null` 的字段仍会省略。
+
+Dify 自带示例中只有 `basic_chatflow.yml` 仍报错误：它的 `model.provider` 为空，Dify 前端同样不允许发布。
+
 ---
 
-## 4.7 model_config 校验（chat / agent-chat / completion 模式）
+## 4.8 model_config 校验（chat / agent-chat / completion 模式）
 
 chat / agent-chat / completion 三种模式不使用 graph，而是基于 `model_config` 配置。
 CLI 通过 `model_config_validators/` 包提供 6 个共享校验模块，对齐 Dify 后端 ConfigManager 链。
@@ -317,6 +336,14 @@ CLI 通过 `frontend_validator.py` 模块在生成阶段拦截这些问题。
 | `test_logic_variables.py` | 工具参数引用、变量类型、未使用变量的正确和错误样例 |
 | `test_logic_code_outputs.py` | Python 和 JavaScript 返回值，含无法确定时不误报的样例 |
 | `test_logic_examples.py` | 仓库示例和 Dify 自带示例（本地有 `dify-test` 时）没有误报；错误的数据类型不会导致崩溃 |
+
+### 误报回归
+
+| 文件 | 覆盖内容 |
+|------|---------|
+| `test_false_positives.py` | 第 4.7 节的每条规则：合法写法不报错，相近的错误写法仍会报告 |
+| `test_round_trip.py` | 加载再保存后字段不丢失 |
+| `test_node_outputs.py` | 各类节点的输出名称 |
 
 ### 后端 schema 校验（`tests/test_node_data_validator.py`，69 个测试）
 

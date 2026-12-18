@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from ..llm_prompts import has_memory
 from ..models import DifyDSL, NodeType
 
 
@@ -25,13 +26,8 @@ def validate_chatflow_mode(dsl: DifyDSL, result) -> None:
 
     # Check that LLM nodes have memory enabled (recommended for chatflow)
     for node in graph.nodes:
-        if node.data.type == NodeType.LLM:
-            memory = node.data.memory
-            if memory is None or not getattr(memory, "enabled", False):
-                extra = node.data.__pydantic_extra__ or {}
-                mem_dict = extra.get("memory", {})
-                if not isinstance(mem_dict, dict) or not mem_dict.get("enabled"):
-                    result.add_warning(
-                        "LLM node in Chatflow should have memory enabled for conversation context",
-                        node_id=node.id,
-                    )
+        if node.data.type == NodeType.LLM and not has_memory(node):
+            result.add_warning(
+                "LLM node in Chatflow should have memory enabled for conversation context",
+                node_id=node.id,
+            )

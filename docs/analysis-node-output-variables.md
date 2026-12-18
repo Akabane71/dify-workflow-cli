@@ -6,7 +6,7 @@ Dify 前端通过 `getNodeInfoById()` 函数（位于 `variable/utils.ts`）来�
 当 `value_selector` 引用某节点的输出时，前端检查该输出变量名是否存在于该节点类型的输出列表中。  
 如果不存在，视为无效引用。
 
-本文档汇总每种节点类型的**固定输出变量名**，供 CLI `_build_node_outputs()` 对齐使用。
+本文档汇总每种节点类型的**固定输出变量名**，供 CLI `node_outputs.py` 的 `node_outputs()` 对齐使用。
 
 ## 数据来源
 
@@ -88,7 +88,7 @@ Agent 输出 = `output_schema` 动态字段 + `TOOL_OUTPUT_STRUCT`(`text`, `file
 
 ---
 
-## CLI _build_node_outputs() 需要的修正
+## CLI 需要的修正（已完成，见 `node_outputs.py`）
 
 | 节点类型 | 当前 CLI 输出 | 正确输出 |
 |---|---|---|
@@ -101,7 +101,7 @@ Agent 输出 = `output_schema` 动态字段 + `TOOL_OUTPUT_STRUCT`(`text`, `file
 | Parameter Extractor | `{param_names}` | `{param_names, "__is_success", "__reason", "__usage"}` |
 | List Operator | 未处理 | `{"result", "first_record", "last_record"}` |
 | Variable Assigner | 未处理 | `{"output"}` |
-| Variable Aggregator | 未处理 | `{"output"}` (暂不处理分组) |
+| Variable Aggregator | 未处理 | `{"output"}`，开启分组后为各分组名 |
 | Human Input | `{"form_data", action_ids}` | `{"__action_id", "__rendered_content"}` + 动态 |
 
 ---

@@ -220,11 +220,13 @@ dify_workflow/
 ├── editor.py                # Generic graph editing operations (add/remove/update nodes and edges)
 ├── validator.py             # Mode dispatcher (detect mode -> run specialized validator)
 ├── node_data_validator.py   # Node data validation aligned with Dify graph node schemas (25 node types)
-├── node_validators_core.py  # Core node validators (LLM / Code / HTTP / IF-ELSE / Tool, etc.)
+├── node_validators_core.py  # Core node validators (Code / HTTP / Loop, etc.); LLM and Tool live in node_validators_llm/tool.py
 ├── node_validators_extra.py # Extended node validators (Iteration / Loop / Agent, etc.)
 ├── frontend_validator.py    # Frontend compatibility validation (prevent import-time crashes)
 ├── checklist_validator.py   # Pre-publish checklist aligned with Dify use-checklist.ts three-layer checks
-├── checklist_checks.py      # Checklist sub-check functions
+├── checklist_checks.py      # Checklist sub-check functions; conditions live in checklist_conditions.py
+├── node_outputs.py          # Output variables per node type, shared by checklist and logic checks
+├── llm_prompts.py           # What counts as an LLM prompt and memory
 ├── logic_checks/            # Static logic checks (branches, data flow, types, loops, code outputs)
 ├── layout.py                # Auto-layout engine (dispatches 5 strategies)
 ├── layout_tree.py           # Tree layout algorithm (Dify-style left-to-right grouped branches)
