@@ -269,7 +269,7 @@ dify-workflow validate my.yaml --strict           # warnings 也视为错误
 
 | 模式 | 校验项 |
 |------|--------|
-| workflow | 顶层字段、图结构、**25 种节点类型的数据校验**（对齐 Dify graphon schema）、边合法性、**环检测**、连通性、pre-publish 清单 |
+| workflow | 顶层字段、图结构、**25 种节点类型的数据校验**（对齐 Dify graphon schema）、边合法性、**环检测**、连通性、pre-publish 清单、[静态逻辑检查](validation-coverage.md#7-静态逻辑检查logic_checks) |
 | chatflow | 同 workflow + Answer 节点检查 + memory 建议 |
 | chat | model_config 存在性、**共享校验链**（model→variables→prompt→dataset→features）、opening_statement 类型、suggested_questions 类型、agent_mode 启用警告 |
 | agent | 共享校验链 + agent_mode_fields（enabled/strategy/tools/tool_parameters）、enabled 必须为 true、无 tools 警告 |

@@ -14,6 +14,7 @@ dify_workflow/
 ├── frontend_validator.py    # 前端崩溃预防校验（对齐 Dify React 前端渲染要求）
 ├── checklist_validator.py   # Pre-publish 清单（对齐 Dify use-checklist.ts 三层校验）
 ├── checklist_checks.py      # 清单子检查函数
+├── logic_checks/            # 静态逻辑检查，每条规则一个模块
 ├── layout.py                # 自动布局引擎（5 种策略调度）
 ├── layout_tree.py           # 树形布局算法（Dify 风格左→右分支分组）
 ├── mermaid.py               # Mermaid 流程图输出
@@ -192,7 +193,7 @@ DifyWorkflowDSL = DifyDSL  # 旧代码使用的别名仍可用
 
 | 模式 | 校验器 | 校验内容 |
 |------|--------|---------|
-| workflow | `workflow.validator.validate_workflow_mode()` | 顶层字段、图结构、节点规则、边合法性、环检测、连通性、pre-publish 清单 |
+| workflow | `workflow.validator.validate_workflow_mode()` | 顶层字段、图结构、节点规则、边合法性、环检测、连通性、pre-publish 清单、静态逻辑检查 |
 | advanced-chat | `chatflow.validator.validate_chatflow_mode()` | 同 workflow + Answer 节点检查 + memory 建议 |
 | chat | `chat.validator.validate_chat_mode()` | 共享校验链（model→variables→prompt→dataset→features） + opening_statement、suggested_questions、agent_mode 启用警告 |
 | agent-chat | `agent.validator.validate_agent_mode()` | 共享校验链 + agent_mode_fields（enabled/strategy/tools/tool_parameters）、enabled 必须为 true、无 tools 警告 |

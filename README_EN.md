@@ -225,6 +225,7 @@ dify_workflow/
 ├── frontend_validator.py    # Frontend compatibility validation (prevent import-time crashes)
 ├── checklist_validator.py   # Pre-publish checklist aligned with Dify use-checklist.ts three-layer checks
 ├── checklist_checks.py      # Checklist sub-check functions
+├── logic_checks/            # Static logic checks (branches, data flow, types, loops, code outputs)
 ├── layout.py                # Auto-layout engine (dispatches 5 strategies)
 ├── layout_tree.py           # Tree layout algorithm (Dify-style left-to-right grouped branches)
 ├── mermaid.py               # Mermaid flowchart output
