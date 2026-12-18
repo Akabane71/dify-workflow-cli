@@ -316,6 +316,7 @@ CLI 通过 `frontend_validator.py` 模块在生成阶段拦截这些问题。
 | `test_logic_branches.py` | 分支连线、分支变量、循环跳出条件、并行写入的正确和错误样例 |
 | `test_logic_variables.py` | 工具参数引用、变量类型、未使用变量的正确和错误样例 |
 | `test_logic_code_outputs.py` | Python 和 JavaScript 返回值，含无法确定时不误报的样例 |
+| `test_logic_editor.py` | 用编辑命令创建的工作流与重新加载后的检查结果一致 |
 | `test_logic_examples.py` | 仓库示例和 Dify 自带示例（本地有 `dify-test` 时）没有误报；错误的数据类型不会导致崩溃 |
 
 ### 后端 schema 校验（`tests/test_node_data_validator.py`，69 个测试）

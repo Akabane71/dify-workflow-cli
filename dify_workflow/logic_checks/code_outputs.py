@@ -5,7 +5,7 @@ from __future__ import annotations
 from collections.abc import Iterable
 
 from ..models import Node, NodeType
-from ..node_data_validator import NodeDataError
+from ..node_data_validator import NodeDataError, _get_field
 from .javascript_returns import javascript_returns
 from .python_returns import python_returns
 from .returned_fields import ReturnedFields
@@ -25,7 +25,8 @@ def _check_code_node(node: Node, code: str) -> list[NodeDataError]:
     is_javascript = node.data.code_language == "javascript"
     returns = javascript_returns(code) if is_javascript else python_returns(code)
     level = "warning" if is_javascript else "error"
-    declared = set(node.data.outputs) if isinstance(node.data.outputs, dict) else None
+    outputs = _get_field(node, "outputs")  # the editor stores them as an extra field
+    declared = set(outputs) if isinstance(outputs, dict) else None
 
     issues: list[NodeDataError] = []
     for returned in returns:
