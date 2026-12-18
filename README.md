@@ -222,6 +222,7 @@ dify_workflow/
 ├── frontend_validator.py    # 前端兼容性校验（导入后不崩溃）
 ├── checklist_validator.py   # Pre-publish 清单（对齐 Dify use-checklist.ts 三层校验）
 ├── checklist_checks.py      # 清单子检查函数
+├── logic_checks/            # 静态逻辑检查（分支、数据流、类型、循环、代码返回值）
 ├── layout.py                # 自动布局引擎（5 种策略调度）
 ├── layout_tree.py           # 树形布局算法（Dify 风格左→右分支分组）
 ├── mermaid.py               # Mermaid 流程图输出
@@ -281,6 +282,7 @@ dify_workflow/
 | **节点数据校验** | `validate` | workflow, chatflow | 25 种节点类型的字段级校验 (对齐 graphon 节点 schema) |
 | **前端兼容校验** | `validate` | workflow, chatflow | human-input UUID 格式、枚举值等 (防止导入后前端崩溃) |
 | **连通性校验** | `validate` | workflow, chatflow | Start 为根的 BFS 可达性 (含 Iteration/Loop 子节点) |
+| **静态逻辑检查** | `validate` | workflow, chatflow | 分支连线、工具参数引用、变量类型、循环跳出条件、代码返回值、未使用变量、并行写入 |
 | **model_config 校验** | `validate` | chat, agent, completion | 6 个共享校验模块 (model/variables/prompt/dataset/agent_mode/features) + 模式专属规则 |
 | **Pre-publish 清单** | `checklist` | workflow, chatflow | 对齐 Dify 前端 `use-checklist.ts` 三层检查：节点配置完整性、上游变量引用有效性、所有节点可达 |
 

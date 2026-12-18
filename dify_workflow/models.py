@@ -116,6 +116,9 @@ class MemoryConfig(BaseModel):
     enabled: bool = False
     window: dict[str, Any] = Field(default_factory=lambda: {"enabled": False, "size": 50})
 
+    # Keeps query_prompt_template, which may reference variables
+    model_config = {"extra": "allow"}
+
 
 class ContextConfig(BaseModel):
     enabled: bool = False

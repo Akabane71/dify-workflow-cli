@@ -13,6 +13,7 @@
 | **运行时校验** | 节点构造时 (graphon `Node.validate_node_data()`) | 每种节点的 Pydantic model_validate | ✅ 等效覆盖 |
 | **前端渲染校验** | 前端 React 组件渲染时 (`nodes/*/node.tsx`, `initialNodes()`) | 组件直接解构 node.data 属性，缺失即白屏 | ✅ `frontend_validator.py` |
 | **发布检查清单** | 前端 `use-checklist.ts` hook | 节点配置完整性 + 变量引用有效性 | ✅ `checklist_validator.py` |
+| **静态逻辑检查** | Dify 不提供，部分问题在运行时才报错 | 分支、数据流、类型、循环、代码返回值 | ✅ `logic_checks/`，见第 7 节 |
 | **model_config 校验** | 各 ConfigManager 链 (`ModelConfigManager` 等) | chat/agent/completion 模式的 model_config 字段 | ✅ `model_config_validators/` |
 
 ### CLI 额外提供（Dify 不检查的）
@@ -28,6 +29,7 @@
 | Chatflow Answer 节点检查 | `validate` | Dify 导入时不检查 |
 | 前端崩溃预防 (16 种节点) | `validate` | 前端不校验字段完整性，缺失即白屏 |
 | 发布检查清单 (17 种节点) | `validate` / `checklist` | 节点配置完整性 + 跨节点变量引用验证 |
+| 静态逻辑检查 (8 类规则) | `validate` | 分支、工具参数、类型、循环、代码返回值等，见第 7 节 |
 
 ---
 
@@ -272,7 +274,49 @@ CLI 通过 `frontend_validator.py` 模块在生成阶段拦截这些问题。
 
 ---
 
-## 7. 测试覆盖
+## 7. 静态逻辑检查（`logic_checks/`）
+
+前面的校验只保证文件能导入、节点能启动。`validate` 还会检查控制流和数据流是否合理，不需要连接 Dify。
+规则依据 graphon 0.1.2（Dify 1.13.3 使用的运行时）的源码和 Dify 前端编写。**运行时必定失败或必定不生效的问题报错误，其余报警告。**
+
+| 规则 | 模块 | 级别 | 检查内容 |
+|------|------|------|---------|
+| 分支连线 | `branch_edges.py` | 错误 | if-else、question-classifier、human-input 和 `fail-branch` 的出边，`sourceHandle` 必须是真实分支；分支 ID 不可重复；未设置 `error_strategy: fail-branch` 的节点不能使用 `fail-branch` |
+| 分支无后续 | `branch_edges.py` | 警告 | 分支没有连接后续节点；非分支节点使用了 `source` 以外的 `sourceHandle` |
+| 工具参数引用 | `tool_references.py` | 错误 | `tool_parameters` 和 `tool_configurations` 引用的节点、输出、环境变量和会话变量必须存在，且节点在上游。引用插件自定义输出时为警告 |
+| 变量类型 | `variable_usage.py` | 错误 | 条件运算符与变量类型匹配、运算符受支持（例如 `>=` 应写成 `≥`）、数字与数字比较；iteration、list-operator、document-extractor 的输入类型；assigner 的操作类型。类型仅由前端声明时为警告 |
+| 分支变量 | `branch_variables.py` | 警告 | 节点可能在变量尚未产生的路径上运行，包括失败分支和循环跳出条件 |
+| 循环跳出条件 | `loop_conditions.py` | 错误 | 条件依赖的变量在循环内必须有节点更新。仍有其他条件会变化或有 loop-end 节点时为警告 |
+| 代码返回值 | `code_outputs.py` | 错误 | `main` 返回的字段与 `outputs` 完全一致（Dify 同样拒绝多余字段）、必须返回 dict、Python 语法。JavaScript 为警告 |
+| 未使用的变量 | `unused_variables.py` | 警告 | 开始节点的输入，或 LLM、代码、模板等只产生数据的节点，其输出从未被引用 |
+| 并行写入 | `parallel_writes.py` | 警告 | 可能同时运行的 assigner 写入同一变量；并行迭代中写入外部变量 |
+
+为了避免误报，以下情况不提示：
+
+- 循环或迭代内没有连接后续节点的 ELSE 分支，它表示结束本轮。
+- variable-aggregator 引用可能不存在的变量，它会取第一个存在的值。
+- End 节点分别列出各分支的结果，未运行的分支输出 `null`。仅当某条路径上所有结果都不存在时才提示。
+- 代码返回值无法静态确定，例如 `return build(x)`、`{**x}`，或 JavaScript 中有多个 `return`。
+- 工具、HTTP、Agent 等可能有副作用的节点，其输出未被使用。
+
+已知限制：
+
+- 两个 if-else 判断同一个条件时，工具不知道它们的结果相关，可能多报"分支变量"警告。
+- 工具参数以外的引用仍由 `checklist_validator.py` 检查，尚未覆盖 variable-aggregator、Agent 和 Jinja 变量等字段。
+- 图中有环，或单个范围内不同的运行状态超过 5000 种时，跳过"分支变量"和"并行写入"检查。
+
+---
+
+## 8. 测试覆盖
+
+### 静态逻辑检查（`tests/test_logic_*.py`）
+
+| 文件 | 覆盖内容 |
+|------|---------|
+| `test_logic_branches.py` | 分支连线、分支变量、循环跳出条件、并行写入的正确和错误样例 |
+| `test_logic_variables.py` | 工具参数引用、变量类型、未使用变量的正确和错误样例 |
+| `test_logic_code_outputs.py` | Python 和 JavaScript 返回值，含无法确定时不误报的样例 |
+| `test_logic_examples.py` | 仓库示例和 Dify 自带示例（本地有 `dify-test` 时）没有误报；错误的数据类型不会导致崩溃 |
 
 ### 后端 schema 校验（`tests/test_node_data_validator.py`，69 个测试）
 

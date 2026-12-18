@@ -8,6 +8,7 @@ from ..frontend_validator import validate_frontend_compat
 from ..checklist_validator import validate_checklist
 from ..container_validator import validate_containers
 from ..containers import CONTAINER_START_TYPES
+from ..logic_checks import validate_logic
 
 TRIGGER_NODE_TYPES = frozenset({
     NodeType.TRIGGER_WEBHOOK,
@@ -69,6 +70,8 @@ def validate_workflow_mode(dsl: DifyDSL, result) -> None:
     _validate_connectivity(dsl, result)
     # Pre-publish checklist (variable references, node config completeness)
     _validate_checklist(dsl, result)
+    # Static logic: branches, data flow, types, loops, code outputs
+    _validate_logic(dsl, result)
 
 
 def _validate_nodes(dsl: DifyDSL, result) -> None:
@@ -120,6 +123,12 @@ def _validate_edges(dsl: DifyDSL, result) -> None:
 
 def _validate_containers(dsl: DifyDSL, result) -> None:
     for err in validate_containers(dsl):
+        add_message = result.add_error if err.level == "error" else result.add_warning
+        add_message(err.message, node_id=err.node_id, field_name=err.field)
+
+
+def _validate_logic(dsl: DifyDSL, result) -> None:
+    for err in validate_logic(dsl):
         add_message = result.add_error if err.level == "error" else result.add_warning
         add_message(err.message, node_id=err.node_id, field_name=err.field)
 
