@@ -336,6 +336,8 @@ python -m pytest tests/ -q
 | [docs/analysis-call-chain.md](docs/analysis-call-chain.md) | 导入导出调用链分析 |
 | [docs/analysis-data-structures.md](docs/analysis-data-structures.md) | 核心数据结构分析 |
 | [docs/dify-dsl研究/](docs/dify-dsl研究/) | 5 种应用类型对比研究 |
+| [docs/roadmap.md](docs/roadmap.md) | 路线图：版本跟进、插件与全量操作、逻辑正确性校验 |
+| [docs/next-stage-skill-first.md](docs/next-stage-skill-first.md) | 下一阶段规划：模型直接写 DSL，工具负责兜底 |
 | [docs/examples/](docs/examples/) | 示例工作流说明文档 |
 
 ---
