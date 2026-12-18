@@ -18,6 +18,13 @@ from .node_data_validator import (
     _TIMEOUT_UNITS,
 )
 
+# graphon variable_assigner v2 Operation / InputType enums
+_ASSIGNER_OPERATIONS = (
+    "over-write", "clear", "append", "extend", "set",
+    "+=", "-=", "*=", "/=", "remove-first", "remove-last",
+)
+_ASSIGNER_INPUT_TYPES = ("variable", "constant")
+
 
 def _validate_human_input(node: Node) -> list[NodeDataError]:
     """Validate HumanInput node data — this is the ONLY node Dify validates at import time.
@@ -201,4 +208,51 @@ def _validate_trigger_plugin(node: Node) -> list[NodeDataError]:
     for field in ("plugin_id", "provider_id", "event_name"):
         if not _get_field(node, field):
             errors.append(NodeDataError("warning", f"Trigger Plugin missing '{field}'", node.id, field))
+    return errors
+
+
+def _validate_variable_assigner(node: Node) -> list[NodeDataError]:
+    errors: list[NodeDataError] = []
+    version = _get_field(node, "version", "1")
+    if version == "1":
+        for field in ("assigned_variable_selector", "write_mode", "input_variable_selector"):
+            if not _get_field(node, field):
+                errors.append(NodeDataError("warning", f"Variable Assigner v1 missing '{field}'", node.id, field))
+        write_mode = _get_field(node, "write_mode")
+        if write_mode and write_mode not in ("over-write", "append", "clear"):
+            errors.append(NodeDataError("error", f"Variable Assigner invalid write_mode: {write_mode!r}", node.id, "write_mode"))
+    elif version == "2":
+        errors.extend(_validate_assigner_items(node))
+    return errors
+
+
+def _validate_assigner_items(node: Node) -> list[NodeDataError]:
+    """Validate v2 items (graphon VariableOperationItem)."""
+    items = _get_field(node, "items", [])
+    if not isinstance(items, list):
+        return [NodeDataError("error", "Variable Assigner 'items' must be an array", node.id, "items")]
+
+    errors: list[NodeDataError] = []
+    for i, item in enumerate(items):
+        if not isinstance(item, dict):
+            errors.append(NodeDataError("error", f"Variable Assigner items[{i}] must be an object", node.id, f"items[{i}]"))
+            continue
+        if not isinstance(item.get("variable_selector"), list):
+            errors.append(NodeDataError(
+                "error",
+                f"Variable Assigner items[{i}] needs 'variable_selector' (the variable to write), "
+                f"e.g. [<loop node id>, <loop variable label>]",
+                node.id, f"items[{i}].variable_selector",
+            ))
+        for field, allowed in (
+            ("operation", _ASSIGNER_OPERATIONS),
+            ("input_type", _ASSIGNER_INPUT_TYPES),
+        ):
+            if item.get(field) not in allowed:
+                errors.append(NodeDataError(
+                    "error",
+                    f"Variable Assigner items[{i}] invalid or missing '{field}': {item.get(field)!r} "
+                    f"(allowed: {', '.join(allowed)})",
+                    node.id, f"items[{i}].{field}",
+                ))
     return errors

@@ -9,6 +9,21 @@ import time
 import uuid
 from typing import Any
 
+from .containers import (
+    CHILD_GAP,
+    CONTAINER_START_TYPES,
+    NODE_WIDTH,
+    apply_edge_container,
+    attach_child,
+    child_nodes,
+    container_map,
+    edge_container,
+    ensure_start_node,
+    is_container,
+    next_child_position,
+    place_child,
+    resize_container,
+)
 from .models import (
     DifyDSL,
     DifyWorkflowDSL,
@@ -31,8 +46,25 @@ def _auto_layout_x(dsl: DifyDSL) -> float:
     """Return the next X position for a new node."""
     if not dsl.workflow.graph.nodes:
         return 30.0
-    max_x = max(n.position.x for n in dsl.workflow.graph.nodes)
-    return max_x + 304.0
+    # Child positions are relative to their container, so only look at the canvas
+    return max(
+        (n.position.x + max(n.width, NODE_WIDTH) for n in dsl.workflow.graph.nodes if not n.parentId),
+        default=0.0,
+    ) + CHILD_GAP
+
+
+def _resolve_container(dsl: DifyDSL, node_type: NodeType, parent_id: str | None) -> Node | None:
+    """Return the parent container, or raise ValueError for unsupported placement."""
+    if node_type in CONTAINER_START_TYPES | {NodeType.LOOP_END}:
+        raise ValueError(f"'{node_type.value}' cannot be added directly; start nodes are created with their container")
+    if parent_id is None:
+        return None
+    container = container_map(dsl).get(parent_id)
+    if container is None:
+        raise ValueError(f"Parent '{parent_id}' is not an existing loop or iteration node")
+    if node_type in {NodeType.LOOP, NodeType.ITERATION, NodeType.START, NodeType.END}:
+        raise ValueError(f"'{node_type.value}' nodes cannot be placed inside a loop or iteration")
+    return container
 
 
 # --- Node operations ---
@@ -45,9 +77,15 @@ def add_node(
     node_id: str | None = None,
     position: tuple[float, float] | None = None,
     data_overrides: dict[str, Any] | None = None,
+    parent_id: str | None = None,
 ) -> Node:
-    """Add a new node to the workflow graph."""
+    """Add a new node to the workflow graph.
+
+    With ``parent_id`` the node is placed inside that loop / iteration node and
+    ``position`` is relative to it. New containers get their start node.
+    """
     node_type = NodeType(node_type)
+    container = _resolve_container(dsl, node_type, parent_id)
     if not title:
         title = node_type.value.replace("-", " ").title()
 
@@ -247,20 +285,30 @@ def add_node(
 
     node = Node(id=nid, data=node_data, position=pos, positionAbsolute=pos)
 
+    if container is not None:
+        attach_child(node, container)
+        place_child(node, container, position or next_child_position(dsl, container))
+
     dsl.workflow.graph.nodes.append(node)
+    if is_container(node):
+        ensure_start_node(dsl, node)
+        resize_container(dsl, node)
+    elif container is not None:
+        resize_container(dsl, container, shrink=False)
     return node
 
 
 def remove_node(dsl: DifyDSL, node_id: str) -> bool:
-    """Remove a node and all its connected edges."""
+    """Remove a node, its children (for containers) and all connected edges."""
     original_count = len(dsl.workflow.graph.nodes)
-    dsl.workflow.graph.nodes = [n for n in dsl.workflow.graph.nodes if n.id != node_id]
+    removed_ids = {node_id} | {n.id for n in child_nodes(dsl, node_id)}
+    dsl.workflow.graph.nodes = [n for n in dsl.workflow.graph.nodes if n.id not in removed_ids]
     removed = len(dsl.workflow.graph.nodes) < original_count
 
     if removed:
         dsl.workflow.graph.edges = [
             e for e in dsl.workflow.graph.edges
-            if e.source != node_id and e.target != node_id
+            if e.source not in removed_ids and e.target not in removed_ids
         ]
     return removed
 
@@ -385,6 +433,10 @@ def add_edge(
         targetHandle=target_handle,
         data=edge_data,
     )
+    nodes = {source_id: source_node, target_id: target_node}
+    container = edge_container(edge, nodes, container_map(dsl))
+    if container is not None:
+        apply_edge_container(edge, container)
     dsl.workflow.graph.edges.append(edge)
     return edge
 

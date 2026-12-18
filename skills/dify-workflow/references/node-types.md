@@ -1,6 +1,6 @@
 # Node Types Reference
 
-## All 22 Node Types
+## Node Types
 
 | Type | Category | Description |
 |------|----------|-------------|
@@ -15,7 +15,6 @@
 | `tool` | Integration | External tool/API call |
 | `http-request` | Integration | HTTP API request (GET/POST/PUT/DELETE/PATCH/HEAD) |
 | `template-transform` | Processing | Jinja2 template rendering |
-| `variable-assigner` | Data | Write to conversation variables |
 | `variable-aggregator` | Data | Merge variables from multiple branches |
 | `parameter-extractor` | AI | LLM-based parameter extraction |
 | `iteration` | Control | Loop over array items |
@@ -25,7 +24,7 @@
 | `agent` | AI | Autonomous agent with tools |
 | `human-input` | Interaction | Wait for human input/approval |
 | `datasource` | Entry | Database source trigger |
-| `assigner` | Data | Variable assignment (legacy) |
+| `assigner` | Data | Write to conversation or loop variables |
 
 ## Node Data Schemas
 
@@ -199,6 +198,57 @@ Output: `result` (array of retrieved chunks)
 Reasoning modes: `prompt`, `function_call`
 Output: extracted parameter values + `__is_success`, `__reason`
 
+### loop / iteration (containers)
+
+Build containers with the CLI instead of writing their YAML by hand:
+
+```bash
+dify-workflow edit add-node -f wf.yaml --type loop --id my_loop --data-file loop.json
+dify-workflow edit add-node -f wf.yaml --type code --id step --parent my_loop
+dify-workflow edit add-edge -f wf.yaml -s my_loopstart -t step   # start node is created as <id>start
+dify-workflow edit add-edge -f wf.yaml -s my_loop -t end_node    # leave through the container itself
+dify-workflow layout -f wf.yaml                                  # arrange children, resize container
+```
+
+```json
+{
+  "loop_count": 5,
+  "logical_operator": "and",
+  "loop_variables": [
+    {"id": "v1", "label": "status", "var_type": "string", "value_type": "constant", "value": "continue"}
+  ],
+  "break_conditions": [
+    {"id": "c1", "varType": "string", "variable_selector": ["my_loop", "status"], "comparison_operator": "is", "value": "stop"}
+  ]
+}
+```
+
+If you do edit the YAML directly, then inside a container:
+
+- Child nodes need `parentId`, `zIndex: 1002`, and `data.isInLoop: true` + `data.loop_id` (`isInIteration` + `iteration_id` for iterations). `position` is relative to the container.
+- Edges between children need `zIndex: 1002` and the same flags in `data`. With `zIndex: 0` they are **hidden behind the container**.
+- Edges must not cross the container boundary.
+- `layout` repairs all of this metadata; `validate` reports it.
+
+### assigner
+
+Writes conversation variables or loop variables:
+
+```json
+{
+  "type": "assigner",
+  "title": "Update state",
+  "version": "2",
+  "items": [
+    {"variable_selector": ["my_loop", "status"], "input_type": "variable", "operation": "over-write", "value": ["step", "result"]}
+  ]
+}
+```
+
+`variable_selector` is the variable to write (`["<loop node id>", "<loop variable label>"]` or `["conversation", "<name>"]`). There is no `variable_id` field.
+`input_type`: `variable` (value is a selector) or `constant` (value is a literal)
+`operation`: `over-write`, `clear`, `append`, `extend`, `set`, `+=`, `-=`, `*=`, `/=`, `remove-first`, `remove-last`
+
 ## Node Output Variable Mapping
 
 This table shows what variables each node type actually outputs (for variable references `{{#node_id.VAR#}}`):
@@ -217,8 +267,8 @@ This table shows what variables each node type actually outputs (for variable re
 | parameter-extractor | Defined params + `__is_success`, `__reason`, `__usage` |
 | template-transform | `output` |
 | if-else | — (routing only) |
-| variable-assigner | — (writes to conversation var) |
+| assigner | — (writes to conversation or loop var) |
 | variable-aggregator | `output` |
-| iteration | `output` (from child graph) |
+| iteration | `output` (from child graph); `item`, `index` for its children |
 | loop | Loop variables defined in config |
 | agent | `text`, `files`, `json`, `usage` |

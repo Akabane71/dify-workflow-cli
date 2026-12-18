@@ -165,6 +165,7 @@ See [patterns reference](./references/patterns.md) for common workflow patterns 
 | Nodes disconnected after Dify import | Cycle in graph → frontend strips edges | Run `validate` to detect cycles, remove back-edges |
 | Checklist errors in Dify UI | Missing required fields or invalid variable refs | Run `checklist` locally first |
 | Variable reference not found | Wrong output variable name (e.g. `.result` vs `.text`) | Tool nodes output `text`, not `result` |
+| Edges inside a loop/iteration are invisible | Inner edges lack `zIndex: 1002` and container metadata | Run `layout -f file.yaml`; see loop section in `references/node-types.md` |
 | Layout looks messy in Dify | No layout applied or wrong strategy | Run `layout -f file.yaml` (tree default) |
 | JSON parse error on Windows | PowerShell escaping issues | Use `--data-file` instead of `-d` |
 

@@ -21,8 +21,10 @@ dify-workflow create -o FILE [OPTIONS]
 ### add-node
 
 ```bash
-dify-workflow edit add-node -f FILE --type TYPE --title TITLE [--id ID] [-d JSON | --data-file FILE]
+dify-workflow edit add-node -f FILE --type TYPE --title TITLE [--id ID] [--parent CONTAINER_ID] [-d JSON | --data-file FILE]
 ```
+
+`--parent` places the node inside a loop/iteration node.
 
 ### remove-node
 
@@ -30,7 +32,7 @@ dify-workflow edit add-node -f FILE --type TYPE --title TITLE [--id ID] [-d JSON
 dify-workflow edit remove-node -f FILE --id ID
 ```
 
-Automatically removes all connected edges.
+Automatically removes all connected edges, and the children of a loop/iteration node.
 
 ### update-node
 

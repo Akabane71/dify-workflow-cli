@@ -14,11 +14,11 @@ from __future__ import annotations
 from collections import defaultdict, deque
 from typing import Any, Literal
 
-from .models import DifyDSL, Position
+from .containers import NODE_HEIGHT, NODE_WIDTH, sync_containers
+from .layout_containers import layout_with_containers
+from .models import DifyDSL, Edge, Node
 
 # ── Constants (aligned with Dify frontend ELK.js) ──────────────────────
-NODE_WIDTH = 244
-NODE_HEIGHT = 90
 START_X = 30.0
 START_Y = 50.0
 
@@ -41,55 +41,56 @@ def auto_layout(
 ) -> dict[str, tuple[float, float]]:
     """Reposition all workflow nodes using the given layout strategy.
 
-    Modifies the DSL object in-place and returns a mapping of
-    node_id -> (x, y) for the computed positions.
-    """
-    nodes = dsl.workflow.graph.nodes
-    edges = dsl.workflow.graph.edges
+    Loop / iteration children are arranged inside their container, which is
+    resized to fit; their metadata and edge stacking are repaired as well.
 
-    if not nodes:
+    Modifies the DSL object in-place and returns a mapping of
+    node_id -> (x, y). Child positions are relative to their container.
+    """
+    if not dsl.workflow.graph.nodes:
         return {}
 
-    node_ids = [n.id for n in nodes]
-    node_id_set = set(node_ids)
+    sync_containers(dsl)
+    _fill_edge_types(dsl)
+    return layout_with_containers(
+        dsl, lambda nodes, edges: _compute_positions(nodes, edges, strategy),
+    )
 
-    # Build adjacency lists (only for edges whose endpoints exist)
+
+def _fill_edge_types(dsl: DifyDSL) -> None:
+    """Fill sourceType / targetType omitted in hand-written edges."""
+    node_types = {n.id: n.data.type.value for n in dsl.workflow.graph.nodes}
+    for edge in dsl.workflow.graph.edges:
+        edge.data.sourceType = edge.data.sourceType or node_types.get(edge.source, "")
+        edge.data.targetType = edge.data.targetType or node_types.get(edge.target, "")
+
+
+def _compute_positions(
+    nodes: list[Node],
+    edges: list[Edge],
+    strategy: LayoutStrategy,
+) -> dict[str, tuple[float, float]]:
+    """Run a layout strategy on one set of equally sized nodes."""
+    node_ids = [n.id for n in nodes]
     adj: dict[str, list[str]] = defaultdict(list)
     rev: dict[str, list[str]] = defaultdict(list)
     for e in edges:
-        if e.source in node_id_set and e.target in node_id_set:
-            adj[e.source].append(e.target)
-            rev[e.target].append(e.source)
+        adj[e.source].append(e.target)
+        rev[e.target].append(e.source)
 
     # Build branch-order map for deterministic ordering
     branch_order = _build_branch_order(nodes, edges)
 
     if strategy == "linear":
-        positions = _layout_linear(node_ids, adj, rev, branch_order)
-    elif strategy == "vertical":
-        positions = _layout_dag(node_ids, adj, rev, branch_order,
-                                direction="vertical",
-                                spacing=_SPACING["vertical"])
-    elif strategy == "compact":
-        positions = _layout_dag(node_ids, adj, rev, branch_order,
-                                direction="horizontal",
-                                spacing=_SPACING["compact"])
-    elif strategy == "tree":
+        return _layout_linear(node_ids, adj, rev, branch_order)
+    if strategy == "tree":
         from .layout_tree import layout_tree
-        positions = layout_tree(node_ids, adj, rev, branch_order)
-    else:
-        positions = _layout_dag(node_ids, adj, rev, branch_order,
-                                direction="horizontal",
-                                spacing=_SPACING["hierarchical"])
-
-    # Apply positions to DSL nodes
-    for node in nodes:
-        if node.id in positions:
-            x, y = positions[node.id]
-            node.position = Position(x=x, y=y)
-            node.positionAbsolute = Position(x=x, y=y)
-
-    return positions
+        return layout_tree(node_ids, adj, rev, branch_order)
+    return _layout_dag(
+        node_ids, adj, rev, branch_order,
+        direction="vertical" if strategy == "vertical" else "horizontal",
+        spacing=_SPACING[strategy],
+    )
 
 
 # ── Branch order helpers ────────────────────────────────────────────────

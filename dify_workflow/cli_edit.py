@@ -58,9 +58,12 @@ def edit():
               help='Node data overrides as JSON string, e.g. \'{"model": {"provider": "openai"}}\'')
 @click.option("--data-file", "data_file", default=None, type=click.Path(exists=True),
               help="Read node data overrides from a JSON file (avoids shell escaping issues)")
+@click.option("--parent", "parent_id", default=None,
+              help="ID of the loop/iteration node to place this node inside")
 @click.option("--json-output", "-j", is_flag=True, help="Output result as JSON")
 def edit_add_node(file: str, node_type: str, title: str, node_id: str | None,
-                  data: str | None, data_file: str | None, json_output: bool):
+                  data: str | None, data_file: str | None, parent_id: str | None,
+                  json_output: bool):
     """Add a node to an existing workflow.
 
     \b
@@ -71,6 +74,12 @@ def edit_add_node(file: str, node_type: str, title: str, node_id: str | None,
       dify-workflow edit add-node -f wf.yaml --type llm --id my_llm \\
           --data-file node_config.json
       dify-workflow edit add-node -f wf.yaml --type end --title "Done" -j
+
+    \b
+    LOOP / ITERATION (the start node <id>start is created automatically):
+      dify-workflow edit add-node -f wf.yaml --type loop --id my_loop
+      dify-workflow edit add-node -f wf.yaml --type code --id step --parent my_loop
+      dify-workflow edit add-edge -f wf.yaml -s my_loopstart -t step
 
     \b
     DISCOVER NODE TYPES:
@@ -88,7 +97,14 @@ def edit_add_node(file: str, node_type: str, title: str, node_id: str | None,
             overrides = json.load(f)
     else:
         overrides = json.loads(data) if data else None
-    node = add_node(dsl, node_type, title=title, node_id=node_id, data_overrides=overrides)
+    try:
+        node = add_node(
+            dsl, node_type, title=title, node_id=node_id,
+            data_overrides=overrides, parent_id=parent_id,
+        )
+    except ValueError as exc:
+        click.echo(f"Error: {exc}", err=True)
+        sys.exit(1)
     check_node_errors(node, action="add")
     save_workflow(dsl, file)
 
@@ -104,6 +120,8 @@ def edit_add_node(file: str, node_type: str, title: str, node_id: str | None,
 @click.option("--json-output", "-j", is_flag=True, help="Output result as JSON")
 def edit_remove_node(file: str, node_id: str, json_output: bool):
     """Remove a node and all its connected edges from a workflow.
+
+    Removing a loop/iteration node also removes the nodes inside it.
 
     \b
     EXAMPLES:

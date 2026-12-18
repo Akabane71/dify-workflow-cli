@@ -44,7 +44,10 @@ class NodeType(StrEnum):
     VARIABLE_ASSIGNER = "assigner"
     LIST_OPERATOR = "list-operator"
     ITERATION = "iteration"
+    ITERATION_START = "iteration-start"
     LOOP = "loop"
+    LOOP_START = "loop-start"
+    LOOP_END = "loop-end"
     AGENT = "agent"
     DOCUMENT_EXTRACTOR = "document-extractor"
     HUMAN_INPUT = "human-input"
@@ -203,6 +206,9 @@ class Node(BaseModel):
     selected: bool = False
     sourcePosition: str = "right"
     targetPosition: str = "left"
+    # Set on children of loop / iteration containers (position is then relative)
+    parentId: str | None = None
+    zIndex: int | None = None
 
     model_config = {"extra": "allow"}
 

@@ -1,0 +1,66 @@
+version: 0.6.0
+kind: app
+app:
+  name: 手写最小循环
+  mode: workflow
+workflow:
+  graph:
+    nodes:
+      - id: start
+        data:
+          type: start
+          title: 开始
+          variables:
+            - {variable: topic, label: 主题, type: paragraph, required: true}
+      - id: refine
+        data:
+          type: loop
+          title: 反复打磨
+          loop_count: 5
+          logical_operator: and
+          loop_variables:
+            - {id: v1, label: draft, var_type: string, value_type: constant, value: ''}
+            - {id: v2, label: status, var_type: string, value_type: constant, value: continue}
+          break_conditions:
+            - {id: c1, varType: string, variable_selector: [refine, status], comparison_operator: is, value: stop}
+      - id: write
+        parentId: refine
+        data:
+          type: llm
+          title: 写稿
+          model: {provider: openai, name: gpt-4o, mode: chat, completion_params: {temperature: 0.7}}
+          prompt_template:
+            - {role: user, text: '主题 {{#start.topic#}}，上一稿 {{#refine.draft#}}'}
+      - id: judge
+        parentId: refine
+        data:
+          type: code
+          title: 判断
+          code_language: python3
+          code: |
+            def main(text: str) -> dict:
+                return {"status": "stop" if len(text) > 500 else "continue"}
+          variables:
+            - {variable: text, value_selector: [write, text]}
+          outputs:
+            status: {type: string, children: null}
+      - id: save
+        parentId: refine
+        data:
+          type: assigner
+          title: 更新状态
+          version: '2'
+          items:
+            - {variable_selector: [refine, draft], input_type: variable, operation: over-write, value: [write, text]}
+            - {variable_selector: [refine, status], input_type: variable, operation: over-write, value: [judge, status]}
+      - id: end
+        data:
+          type: end
+          title: 结束
+          outputs:
+            - {variable: result, value_selector: [refine, draft], value_type: string}
+    edges:
+      - {source: start, target: refine}
+      - {source: write, target: judge}
+      - {source: judge, target: save}
+      - {source: refine, target: end}

@@ -142,6 +142,7 @@ dify-workflow edit add-node -f wf.yaml --type llm --data-file config.json
 | `--id` | 自定义节点 ID |
 | `-d`, `--data` | 节点数据 (JSON 字符串) |
 | `--data-file` | 节点数据 (JSON 文件，避免 shell 转义) |
+| `--parent` | 所属 loop/iteration 容器节点 ID（容器的起始节点 `<id>start` 会自动创建） |
 
 #### edit remove-node — 删除节点
 
